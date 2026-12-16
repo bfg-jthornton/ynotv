@@ -24,6 +24,7 @@ import { Settings } from './components/Settings';
 import type { SettingsTabId } from './components/settings/SettingsSidebar';
 import { useModal } from './components/Modal';
 
+import { PlayerClock } from './components/PlayerClock';
 import { NowPlayingBar } from './components/NowPlayingBar';
 import { PiPMediaBar } from './components/PiPMediaBar';
 import { ChannelInfoOverlay } from './components/ChannelInfoOverlay';
@@ -5971,6 +5972,14 @@ function useTmdbPresencePoster(
     return null;
   }, [vodShowSourceBadge, isStremioOrNuvio, vodInfo, sourceNameMap, playbackSourceView]);
 
+  const showPlayerControls =
+    showControls &&
+    !pipMode &&
+    activeView === 'none' &&
+    !categoriesOpen &&
+    multiviewLayout !== '2x2' &&
+    multiviewLayout !== 'bigbottom';
+
   return (
     <div className={`app${showControls ? '' : ' controls-hidden'}${pipMode ? ' pip-mode' : ''}${!pipMode && sportsOverlayWidget === 'autohide' ? ' has-live-sports-autohide' : ''}${!pipMode && sportsOverlayWidget === 'persistent' ? ' has-live-sports-persistent' : ''}${!pipMode && recentOverlayWidget !== null ? ' has-recent-widget' : ''}${!pipMode && favoritesOverlayWidget ? ' has-favorites-widget' : ''} active-view-${activeView}${guideTransparent ? ' guide-transparent' : ''}`} onMouseMove={handleMouseMovePip}>
       <BackButtonOverlay
@@ -6866,16 +6875,9 @@ function useTmdbPresencePoster(
         }}
       />
 
-      {/* Now Playing Bar (hidden in PiP mode) */}
+      {showPlayerControls && currentChannel && <PlayerClock />}
       <NowPlayingBar
-        visible={
-          showControls &&
-          !pipMode &&
-          activeView === 'none' &&
-          !categoriesOpen &&
-          multiviewLayout !== '2x2' &&
-          multiviewLayout !== 'bigbottom'
-        }
+        visible={showPlayerControls}
         channel={guideHighlightChannel}
         playing={playing}
         muted={muted}

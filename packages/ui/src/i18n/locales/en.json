@@ -827,7 +827,7 @@
       "autoDefault": "Automatic (Default)",
       "hours": "{{count}} Hours",
       "epgClockFormat": "EPG Clock Format",
-      "epgClockFormatSub": "Select between 12-hour (AM/PM) and 24-hour clock display across EPG grid, search results, watchlist, and recordings.",
+      "epgClockFormatSub": "Select between 12-hour (AM/PM) and 24-hour clock display in the player, EPG grid, search results, watchlist, and recordings.",
       "clock12": "12-Hour Clock (e.g. 2:30 PM)",
       "clock24": "24-Hour Clock (e.g. 14:30)",
       "epgResolutionFilter": "Resolution filter",

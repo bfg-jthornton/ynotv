@@ -1387,11 +1387,9 @@ html[data-custom-scrollbar="true"] .streaming-service-view__items {
   pointer-events: none;
   user-select: none;
   color: white;
-  background: rgba(0, 0, 0, 0.7);
-  padding: 4px 12px;
-  border-radius: 8px;
+  font-family: "Segoe UI Light", "Segoe UI", sans-serif;
   font-size: 32pt;
-  font-weight: 600;
+  font-weight: 300;
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
   white-space: nowrap;

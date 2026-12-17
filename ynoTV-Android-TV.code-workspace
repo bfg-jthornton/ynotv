@@ -1,0 +1,112 @@
+{
+  "folders": [
+    {
+      "path": "."
+    }
+  ],
+  "settings": {
+    "rust-analyzer.linkedProjects": [
+      "packages/app/src-tauri/Cargo.toml"
+    ],
+    "typescript.tsdk": "node_modules/typescript/lib",
+    "files.watcherExclude": {
+      "**/target/**": true,
+      "**/.gradle/**": true,
+      "**/node_modules/**": true
+    }
+  },
+  "tasks": {
+    "version": "2.0.0",
+    "tasks": [
+      {
+        "label": "Check UI types and languages",
+        "type": "shell",
+        "command": "pnpm.cmd",
+        "args": [
+          "--dir",
+          "packages/ui",
+          "typecheck"
+        ],
+        "options": {
+          "cwd": "${workspaceFolder}"
+        },
+        "problemMatcher": [],
+        "group": {
+          "kind": "build",
+          "isDefault": false
+        }
+      },
+      {
+        "label": "Run UI tests",
+        "type": "shell",
+        "command": "pnpm.cmd",
+        "args": [
+          "--dir",
+          "packages/ui",
+          "test"
+        ],
+        "options": {
+          "cwd": "${workspaceFolder}"
+        },
+        "problemMatcher": [],
+        "group": {
+          "kind": "test",
+          "isDefault": true
+        }
+      },
+      {
+        "label": "Build Android TV test APK",
+        "type": "shell",
+        "command": "pnpm.cmd",
+        "args": [
+          "--filter",
+          "@ynotv/app",
+          "tauri",
+          "android",
+          "build",
+          "--debug",
+          "--apk",
+          "--target",
+          "aarch64",
+          "armv7"
+        ],
+        "options": {
+          "cwd": "${workspaceFolder}"
+        },
+        "problemMatcher": [],
+        "group": {
+          "kind": "build",
+          "isDefault": true
+        }
+      },
+      {
+        "label": "Check Tauri environment",
+        "type": "shell",
+        "command": "pnpm.cmd",
+        "args": [
+          "--filter",
+          "@ynotv/app",
+          "tauri",
+          "info"
+        ],
+        "options": {
+          "cwd": "${workspaceFolder}"
+        },
+        "problemMatcher": []
+      },
+      {
+        "label": "List connected Android devices",
+        "type": "shell",
+        "command": "adb.exe",
+        "args": [
+          "devices",
+          "-l"
+        ],
+        "options": {
+          "cwd": "${workspaceFolder}"
+        },
+        "problemMatcher": []
+      }
+    ]
+  }
+}

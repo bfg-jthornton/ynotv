@@ -1,0 +1,19 @@
+name: Windows and Android sync check
+on:
+  push:
+    branches: [local/ynotv-with-my-updates, android-tv]
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    if: github.repository == 'bfg-jthornton/ynotv'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check for unreviewed differences
+        run: python3 scripts/platform-sync.py

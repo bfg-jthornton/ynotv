@@ -7,6 +7,11 @@ import type { TrailerSource, VodPlayerMode } from '../components/vod/SplitPlayBu
 import type { PhoneRemoteConfig } from '../types/phoneRemote';
 import { DEFAULT_PHONE_REMOTE_CONFIG } from '../types/phoneRemote';
 import i18n, { isSupportedLocale } from '../i18n';
+import { isAndroid } from '../utils/platform';
+
+/** Android TV opens on Series (with its tab highlighted for the remote);
+ *  desktop opens on the home screen. */
+export const DEFAULT_STARTUP_VIEW: 'none' | 'series' = isAndroid ? 'series' : 'none';
 
 /* ---------------------------------------------------------------------------
    Settings store — single source of truth for application settings.
@@ -1268,7 +1273,7 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
   },
 
   // Startup view
-  startupView: 'none',
+  startupView: DEFAULT_STARTUP_VIEW,
   setStartupView: (view) => {
     set({ startupView: view });
     persistSettings({ startupView: view });

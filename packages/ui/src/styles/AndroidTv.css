@@ -77,3 +77,123 @@ html.platform-android.disable-epg-transitions *::before,
 html.platform-android.disable-epg-transitions *::after {
   transition: none !important;
 }
+
+/* --------------------------------------------------------------------------
+   Player bar: the TV remote owns volume and the app is always full screen.
+   -------------------------------------------------------------------------- */
+html.platform-android .npb-volume,
+html.platform-android .npb-fullscreen-btn {
+  display: none !important;
+}
+
+/* --------------------------------------------------------------------------
+   Settings: a full-screen, opaque page on a TV (no see-through panel or
+   expand button), with Language on its own row under the header so it no
+   longer runs into the search box.
+   -------------------------------------------------------------------------- */
+html.platform-android .settings-overlay {
+  background: var(--bg-primary, #0b0e14) !important;
+}
+
+html.platform-android .settings-panel {
+  width: 100% !important;
+  max-width: none !important;
+  height: 100% !important;
+  max-height: none !important;
+  min-height: 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: var(--bg-primary, #0b0e14) !important;
+}
+
+html.platform-android .settings-fullscreen-btn {
+  display: none !important;
+}
+
+html.platform-android .settings-header {
+  flex-wrap: wrap !important;
+  row-gap: 10px !important;
+}
+
+html.platform-android .settings-header-left {
+  display: contents !important;
+}
+
+html.platform-android .settings-header h2 {
+  order: 0;
+}
+
+html.platform-android .settings-search {
+  order: 1;
+  flex: 1 1 auto !important;
+}
+
+html.platform-android .settings-header-actions {
+  order: 2;
+}
+
+html.platform-android .settings-language {
+  order: 3;
+  flex-basis: 100% !important;
+}
+
+/* --------------------------------------------------------------------------
+   Every checkbox is drawn as one on/off toggle. Some screens pair the input
+   with a <span class="slider">-style switch that is unstyled in places, so
+   those spans are hidden and the input itself is the toggle everywhere.
+   -------------------------------------------------------------------------- */
+html.platform-android input[type="checkbox"] + [class*="slider"] {
+  display: none !important;
+}
+
+html.platform-android input[type="checkbox"] {
+  -webkit-appearance: none !important;
+  appearance: none !important;
+  position: relative !important;
+  inset: auto !important;
+  display: inline-block !important;
+  flex-shrink: 0 !important;
+  width: 2.6em !important;
+  height: 1.4em !important;
+  min-width: 2.6em !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  border-radius: 999px !important;
+  background: rgba(255, 255, 255, 0.22) !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+html.platform-android input[type="checkbox"]::before {
+  content: '';
+  position: absolute;
+  top: 0.15em;
+  left: 0.15em;
+  width: 1.1em;
+  height: 1.1em;
+  border-radius: 50%;
+  background: #fff;
+}
+
+html.platform-android input[type="checkbox"]:checked {
+  background: var(--accent-color, #38bdf8) !important;
+}
+
+html.platform-android input[type="checkbox"]:checked::before {
+  left: calc(100% - 1.25em);
+}
+
+html.platform-android input[type="checkbox"]:disabled {
+  opacity: 0.4 !important;
+}
+
+/* Setting rows: a little inner space so the remote's highlight frames the
+   text instead of touching it; the negative margin keeps text aligned. */
+html.platform-android .settings-panel [data-tv-row] {
+  padding-inline: 12px !important;
+  margin-inline: -12px !important;
+}

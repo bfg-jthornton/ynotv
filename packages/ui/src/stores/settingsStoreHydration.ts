@@ -1,4 +1,4 @@
-import { useSettingsStore, DEFAULT_SUBTITLE_SETTINGS, DEFAULT_MAX_SEARCH_RESULTS, DEFAULT_CONTROLLER_MAPPINGS, DEFAULT_CONTROLLER_CHORDS, DEFAULT_KEYBOARD_CONTROLLER_MAPPINGS, clampMaxSearchResults } from './settingsStore';
+import { useSettingsStore, DEFAULT_SUBTITLE_SETTINGS, DEFAULT_MAX_SEARCH_RESULTS, DEFAULT_CONTROLLER_MAPPINGS, DEFAULT_CONTROLLER_CHORDS, DEFAULT_KEYBOARD_CONTROLLER_MAPPINGS, clampMaxSearchResults, DEFAULT_STARTUP_VIEW } from './settingsStore';
 import type { SettingsState } from './settingsStore';
 import type { SavedLayoutState } from '../hooks/useLayoutPersistence';
 import type { ThemeId } from '../types/app';
@@ -455,7 +455,7 @@ async function hydrateSettingsStore(): Promise<void> {
         stallDetectionEnabled: data.stallDetectionEnabled ?? true,
         showLoadingScreen: data.showLoadingScreen ?? false,
         channelAudioDelays: data.channelAudioDelays && typeof data.channelAudioDelays === 'object' ? data.channelAudioDelays : {},
-        startupView: data.startupView ?? 'none',
+        startupView: data.startupView ?? DEFAULT_STARTUP_VIEW,
         castEnabled: data.castEnabled ?? false,
         castRewriteTs: data.castRewriteTs ?? true,
         discordRichPresence: data.discordRichPresence ?? false,

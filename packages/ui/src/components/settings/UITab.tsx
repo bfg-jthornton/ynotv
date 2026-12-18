@@ -5,6 +5,7 @@ import { useSettingsStore } from '../../stores/settingsStore';
 import { useTranslation } from 'react-i18next';
 import i18n from '../../i18n';
 import './SourcesTab.css'; // Import shared tooltip styles
+import { isAndroid } from '../../utils/platform';
 
 interface UITabProps {
   settings: {
@@ -292,6 +293,8 @@ export function UITab({ settings, onSettingsChange }: UITabProps) {
                 </label>
               </div>
 
+              {/* Tray and launch-at-login are Windows features; Android TV has neither. */}
+              {!isAndroid && (<>
               {/* Minimize to Tray */}
               <div className="timeshift-toggle-row">
                 <div className="timeshift-toggle-info">
@@ -389,6 +392,8 @@ export function UITab({ settings, onSettingsChange }: UITabProps) {
                   <span className="toggle-slider" />
                 </label>
               </div>
+
+              </>)}
 
               {/* Override Scrollbar Width */}
               <div className="timeshift-toggle-row">
@@ -534,7 +539,8 @@ export function UITab({ settings, onSettingsChange }: UITabProps) {
             </div>
           </div>
 
-          {/* Window Settings Section */}
+          {/* Window Settings Section (desktop only: a TV app has no window size) */}
+          {!isAndroid && (
           <div className="settings-section" style={{ paddingTop: '8px' }}>
             <div className="section-header">
               <h3>{i18n.t('settings:ui.windowSettings')}</h3>
@@ -578,6 +584,7 @@ export function UITab({ settings, onSettingsChange }: UITabProps) {
               </div>
             </div>
           </div>
+          )}
 
           {/* Typography & Fonts Section */}
           <div className="settings-section" style={{ paddingTop: '8px', borderTop: '1px solid var(--surface-border)', marginTop: '20px' }}>

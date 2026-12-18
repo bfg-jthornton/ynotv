@@ -134,7 +134,7 @@ import { useDvrEvents } from './hooks/useDvrEvents';
 import { useDvrUrlResolver } from './hooks/useDvrUrlResolver';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useGamepad, useKeyboardAsController } from './hooks/useGamepad';
-import { focusFirstInteractive, applyTvFocus, tryRestoreFocus, hasFocusMemory, focusViewOnOpen } from './services/spatialNavigation';
+import { focusFirstInteractive, applyTvFocus, tryRestoreFocus, hasFocusMemory, focusViewOnOpen, getActiveModal } from './services/spatialNavigation';
 import { KeyboardShortcutsModal } from './components/KeyboardShortcutsModal';
 import { UpdateModal } from './components/UpdateModal';
 import { registerUpdateModal } from './services/updater';
@@ -2768,6 +2768,31 @@ function useTmdbPresencePoster(
       if (startupView === 'guide') {
         setCategoriesOpen(!categoriesHidden);
       }
+    }
+
+    // Android TV: start with the remote's highlight on the open section's tab
+    // (or the first tab on the home screen), so the first press moves from
+    // somewhere visible.
+    if (isAndroid) {
+      let attempts = 0;
+      const focusTab = () => {
+        // A popup (What's New, an update notice) keeps the highlight until it
+        // closes; the tab would otherwise sit focused behind it and take the
+        // OK press. Give up after a minute.
+        if (getActiveModal()) {
+          if (attempts++ < 200) setTimeout(focusTab, 300);
+          return;
+        }
+        // Leave it alone if the viewer has already moved somewhere.
+        const current = document.querySelector<HTMLElement>('.tv-focused');
+        if (current?.isConnected && current.getBoundingClientRect().width > 0) return;
+        const tab =
+          document.querySelector<HTMLElement>('.title-bar .segmented-btn.active') ??
+          document.querySelector<HTMLElement>('.title-bar .segmented-btn');
+        if (tab) applyTvFocus(tab);
+        else if (attempts++ < 200) setTimeout(focusTab, 100);
+      };
+      setTimeout(focusTab, 100);
     }
   }, [layoutSettingsLoaded, startupView, setActiveView, setCategoriesOpen, categoriesHidden]);
 

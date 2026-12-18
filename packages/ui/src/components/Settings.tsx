@@ -28,7 +28,7 @@ import { ProxyTab } from './settings/ProxyTab';
 import { DiscordTab } from './settings/DiscordTab';
 import { useModal } from './Modal';
 import { TmdbTab } from './settings/TmdbTab';
-import { useSettingsStore, DEFAULT_MAX_SEARCH_RESULTS, clampMaxSearchResults } from '../stores/settingsStore';
+import { useSettingsStore, DEFAULT_MAX_SEARCH_RESULTS, clampMaxSearchResults, DEFAULT_STARTUP_VIEW } from '../stores/settingsStore';
 import type { ShortcutsMap, ThemeId, CustomThemeConfig, SavedProxyProfile } from '../types/app';
 import type { StremioStreamPickerMode, BadgeSource, StreamAutoPlayMode, StreamAutoPlaySourceScope } from '../types/stremio';
 import { DEFAULT_BADGE_SOURCES, mergeDefaultBadgeSources } from '../utils/streamBadges';
@@ -510,7 +510,7 @@ export function Settings({
   const [rememberLastChannels, setRememberLastChannels] = useState(false);
   const [reopenLastOnStartup, setReopenLastOnStartup] = useState(false);
   const [savedLayoutState, setSavedLayoutState] = useState<SavedLayoutState | null>(null);
-  const [startupView, setStartupView] = useState<'none' | 'guide' | 'movies' | 'series' | 'dvr' | 'sports' | 'calendar' | 'stremio' | 'nuvio'>('none');
+  const [startupView, setStartupView] = useState<'none' | 'guide' | 'movies' | 'series' | 'dvr' | 'sports' | 'calendar' | 'stremio' | 'nuvio'>(DEFAULT_STARTUP_VIEW);
   const navHiddenTabs = useUIStore((s) => s.navHiddenTabs);
   const navHiddenTabsStore = useUIStore((s) => s.setNavHiddenTabs);
   const epgHiddenButtons = useUIStore((s) => s.epgHiddenButtons);
@@ -1253,7 +1253,7 @@ export function Settings({
       setRememberLastChannels(settings.rememberLastChannels ?? false);
       setReopenLastOnStartup(settings.reopenLastOnStartup ?? false);
       setSavedLayoutState(settings.savedLayoutState ?? null);
-      setStartupView(settings.startupView ?? 'none');
+      setStartupView(settings.startupView ?? DEFAULT_STARTUP_VIEW);
       navHiddenTabsStore(settings.navHiddenTabs ?? []);
       epgHiddenButtonsStore(settings.epgHiddenButtons ?? []);
 

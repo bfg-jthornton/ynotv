@@ -75,6 +75,18 @@ rust {
     rootDirRel = "../../../"
 }
 
+// Tauri asks for Jackson 2.15, which needs Android 8.0: its ExceptionUtil uses
+// java.lang.BootstrapMethodError, so the app crashed at launch on a Sony
+// running Android 7.0. Jackson 2.13 is the last line built for API 24.
+configurations.all {
+    resolutionStrategy.eachDependency {
+        if (requested.group == "com.fasterxml.jackson.core") {
+            useVersion("2.13.5")
+            because("Jackson 2.14+ requires Android 8.0; minSdk is 24")
+        }
+    }
+}
+
 dependencies {
     implementation("androidx.webkit:webkit:1.14.0")
     implementation("androidx.appcompat:appcompat:1.7.1")

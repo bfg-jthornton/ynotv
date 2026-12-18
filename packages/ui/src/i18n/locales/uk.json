@@ -404,7 +404,8 @@
     "daysCount_zero": "{{count}} дня",
     "resultsCount_two": "{{count}} результату",
     "resultsCount_zero": "{{count}} результату",
-    "syncPerformanceNote": "Під час синхронізації продуктивність може бути повільнішою."
+    "syncPerformanceNote": "Під час синхронізації продуктивність може бути повільнішою.",
+    "pressBackAgainToExit": "Натисніть «Назад» ще раз, щоб вийти"
   },
   "nav": {
     "epgButtons": {

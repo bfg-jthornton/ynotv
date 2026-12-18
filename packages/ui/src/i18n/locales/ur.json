@@ -404,7 +404,8 @@
     "resultsCount_many": "{{count}} نتائج",
     "resultsCount_two": "{{count}} نتائج",
     "resultsCount_zero": "{{count}} نتائج",
-    "syncPerformanceNote": "ہم آہنگی کے دوران، کارکردگی سست ہو سکتی ہے۔"
+    "syncPerformanceNote": "ہم آہنگی کے دوران، کارکردگی سست ہو سکتی ہے۔",
+    "pressBackAgainToExit": "باہر نکلنے کے لیے دوبارہ واپس دبائیں"
   },
   "nav": {
     "epgButtons": {

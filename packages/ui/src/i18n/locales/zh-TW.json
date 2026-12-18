@@ -404,7 +404,8 @@
     "resultsCount_many": "{{count}} 個結果",
     "resultsCount_two": "{{count}} 個結果",
     "resultsCount_zero": "{{count}} 個結果",
-    "syncPerformanceNote": "同步期間，效能可能會變慢。"
+    "syncPerformanceNote": "同步期間，效能可能會變慢。",
+    "pressBackAgainToExit": "再按一次返回鍵即可離開"
   },
   "nav": {
     "epgButtons": {

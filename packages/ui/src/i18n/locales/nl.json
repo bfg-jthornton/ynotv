@@ -404,7 +404,8 @@
     "resultsCount_many": "{{count}} resultaten",
     "resultsCount_two": "{{count}} resultaten",
     "resultsCount_zero": "{{count}} resultaten",
-    "syncPerformanceNote": "Tijdens de synchronisatie kunnen de prestaties trager zijn."
+    "syncPerformanceNote": "Tijdens de synchronisatie kunnen de prestaties trager zijn.",
+    "pressBackAgainToExit": "Druk nogmaals op Terug om af te sluiten"
   },
   "nav": {
     "epgButtons": {

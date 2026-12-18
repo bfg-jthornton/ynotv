@@ -1,6 +1,7 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { clearSubtitleIntent } from '../utils/subtitleIntent';
+import { supportsMultiview } from '../utils/platform';
 
 export type LayoutMode = 'main' | 'pip' | '2x2' | 'bigbottom' | 'sbs';
 export type MultiviewEngineMode = 'mpv_canvas' | 'hls';
@@ -162,6 +163,8 @@ export function useMultiview() {
     }, []);
 
     const switchLayout = useCallback(async (newLayout: LayoutMode) => {
+        // Shortcuts, the phone remote and saved layouts all switch through here.
+        if (!supportsMultiview && newLayout !== 'main') return;
         if (newLayout === 'main') {
             // Only canvas engine keeps native streams in the backend; HLS cells stop on unmount
             if (engineModeRef.current === 'mpv_canvas') {

@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { supportsJellyfinEmbed } from '../../utils/platform';
 import './SettingsSidebar.css';
 
 export type SettingsTabId =
@@ -42,7 +43,7 @@ const SETTINGS_TABS: SettingsTab[] = [
   { id: 'subtitles', label: 'Subtitles & Audio' },
   { id: 'strem', label: 'Strem' },
   { id: 'nuvio', label: 'Nuvio' },
-  { id: 'jellyfin', label: 'Jellyfin (Beta)' },
+  { id: 'jellyfin', label: 'Jellyfin (Beta)', hidden: !supportsJellyfinEmbed },
   { id: 'discord', label: 'Discord Rich Presence' },
   { id: 'theme', label: 'Theme' },
   { id: 'ui', label: 'UI' },
@@ -105,7 +106,7 @@ export function SettingsSidebar({
   return (
     <nav className="settings-sidebar">
       <div className="settings-nav">
-        {SETTINGS_TABS.map((tab) => (
+        {SETTINGS_TABS.filter((tab) => !tab.hidden).map((tab) => (
           <button
             key={tab.id}
             className={`settings-nav-item ${activeTab === tab.id ? 'active' : ''}`}

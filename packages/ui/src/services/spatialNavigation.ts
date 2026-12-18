@@ -1515,9 +1515,12 @@ export function dispatchSpatialNav(action: SpatialDir | 'select' | 'back'): bool
       return true;
     }
 
-    // 2. Dispatch custom back navigation event for App.tsx router (Safe: Never closes window)
-    window.dispatchEvent(new CustomEvent('ynotv:navigate-view', { detail: { view: 'back' } }));
-    return true;
+    // 2. Dispatch custom back navigation event for App.tsx router. The router
+    // clears `handled` only at the Android TV top level, where Back may leave
+    // the app; the desktop window never closes.
+    const detail = { view: 'back', handled: true };
+    window.dispatchEvent(new CustomEvent('ynotv:navigate-view', { detail }));
+    return detail.handled;
   }
 
   return false;

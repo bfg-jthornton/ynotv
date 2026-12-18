@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import type { LayoutMode } from '../../hooks/useMultiview';
 import { useTranslation } from 'react-i18next';
 import i18n from '../../i18n';
+import { supportsDvr } from '../../utils/platform';
 
 export interface SavedLayoutState {
   layout: LayoutMode;
@@ -133,7 +134,7 @@ export function StartupTab({
             <option value="series">{i18n.t('settings:startup.views.series')}</option>
             <option value="sports">{i18n.t('settings:startup.views.sports')}</option>
             <option value="calendar">{i18n.t('settings:startup.views.calendar')}</option>
-            <option value="dvr">{i18n.t('settings:startup.views.dvr')}</option>
+            {supportsDvr && <option value="dvr">{i18n.t('settings:startup.views.dvr')}</option>}
             <option value="stremio">{i18n.t('settings:startup.views.stremio')}</option>
             <option value="nuvio">{i18n.t('settings:startup.views.nuvio')}</option>
           </select>

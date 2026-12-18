@@ -22,6 +22,7 @@ import { hasJellyfinQueue, resolveJellyfinQueuePosition, jellyfinQueueItemLabel 
 import { getLocalEpisodeList } from '../services/local-library/local-library';
 import { TeamChannelOverlay } from './sports/TeamChannelOverlay';
 import { FailoverChannelOverlay } from './FailoverChannelOverlay';
+import { supportsDvr } from '../utils/platform';
 import './NowPlayingBar.css';
 
 interface NowPlayingBarProps {
@@ -906,7 +907,7 @@ export function NowPlayingBar({
                     {volume}
                   </span>
                 )}
-                {!isVod && (
+                {!isVod && supportsDvr && (
                   <button
                     className="npb-clean-dvr-btn"
                     onClick={handleQuickRecord}
@@ -1665,7 +1666,7 @@ export function NowPlayingBar({
                   />
                 )}
 
-                {!isVod && (
+                {!isVod && supportsDvr && (
                   <button
                     className="npb-btn npb-record-btn"
                     onClick={handleQuickRecord}

@@ -404,7 +404,8 @@
     "resultsCount_many": "{{count}} αποτελέσματα",
     "resultsCount_two": "{{count}} αποτελέσματα",
     "resultsCount_zero": "{{count}} αποτελέσματα",
-    "syncPerformanceNote": "Κατά τη διάρκεια του συγχρονισμού, η απόδοση μπορεί να είναι πιο αργή."
+    "syncPerformanceNote": "Κατά τη διάρκεια του συγχρονισμού, η απόδοση μπορεί να είναι πιο αργή.",
+    "pressBackAgainToExit": "Πατήστε ξανά Πίσω για έξοδο"
   },
   "nav": {
     "epgButtons": {

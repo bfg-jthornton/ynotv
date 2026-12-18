@@ -404,7 +404,8 @@
     "daysCount_zero": "{{count}} dni",
     "resultsCount_two": "{{count}} wyniki",
     "resultsCount_zero": "{{count}} wyniki",
-    "syncPerformanceNote": "Podczas synchronizacji wydajność może być wolniejsza."
+    "syncPerformanceNote": "Podczas synchronizacji wydajność może być wolniejsza.",
+    "pressBackAgainToExit": "Naciśnij ponownie Wstecz, aby wyjść"
   },
   "nav": {
     "epgButtons": {

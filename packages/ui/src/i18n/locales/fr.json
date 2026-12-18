@@ -404,7 +404,8 @@
     "resultsCount_many": "{{count}} résultats",
     "resultsCount_two": "{{count}} résultats",
     "resultsCount_zero": "{{count}} résultats",
-    "syncPerformanceNote": "Pendant la synchronisation, les performances peuvent être plus lentes."
+    "syncPerformanceNote": "Pendant la synchronisation, les performances peuvent être plus lentes.",
+    "pressBackAgainToExit": "Appuyez de nouveau sur Retour pour quitter"
   },
   "nav": {
     "epgButtons": {

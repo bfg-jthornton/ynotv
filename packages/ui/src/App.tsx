@@ -25,6 +25,7 @@ import type { SettingsTabId } from './components/settings/SettingsSidebar';
 import { useModal } from './components/Modal';
 
 import { PlayerClock } from './components/PlayerClock';
+import { isAndroid, supportsDvr, supportsJellyfinEmbed, supportsMultiview } from './utils/platform';
 import { NowPlayingBar } from './components/NowPlayingBar';
 import { PiPMediaBar } from './components/PiPMediaBar';
 import { ChannelInfoOverlay } from './components/ChannelInfoOverlay';
@@ -5201,8 +5202,11 @@ function useTmdbPresencePoster(
   // (spatial nav / chords) for HTPC wireless keyboard remotes.
   useKeyboardAsController();
 
+  const lastTopLevelBackRef = useRef(0);
   const remoteRefs = useRef({
     activeView,
+    vodInfo,
+    handleStop,
     categoriesOpen,
     categoriesHidden,
     guideTransparent,
@@ -5239,6 +5243,8 @@ function useTmdbPresencePoster(
   });
   remoteRefs.current = {
     activeView,
+    vodInfo,
+    handleStop,
     categoriesOpen,
     categoriesHidden,
     categoriesHiddenTransparent,
@@ -5276,9 +5282,12 @@ function useTmdbPresencePoster(
 
   useEffect(() => {
     const onNavView = (e: Event) => {
-      const { view } = (e as CustomEvent).detail || {};
+      const detail = (e as CustomEvent).detail || {};
+      const { view } = detail;
       const {
         activeView: curView,
+        categoriesOpen: catsOpen,
+        vodInfo: curVod,
         categoriesHidden: catHidden,
         guideTransparent: isTrans,
         showSettingsPopup: isSettingsPopup,
@@ -5408,6 +5417,7 @@ function useTmdbPresencePoster(
           break;
 
         case 'dvr':
+          if (!supportsDvr) break;
           setCats(false);
           setView(curView === 'dvr' ? 'none' : 'dvr');
           setTimeout(() => focusViewOnOpen(), 120);
@@ -5429,7 +5439,7 @@ function useTmdbPresencePoster(
           // The Jellyfin tab is opt-in; while disabled the shortcut should not
           // surface the hidden view. Reads the store directly because this
           // listener predates the component's subscriptions.
-          if (!useSettingsStore.getState().jellyfinEnabled) break;
+          if (!supportsJellyfinEmbed || !useSettingsStore.getState().jellyfinEnabled) break;
           setCats(false);
           setView(curView === 'jellyfin' ? 'none' : 'jellyfin');
           setTimeout(() => focusViewOnOpen(), 120);
@@ -5473,6 +5483,20 @@ function useTmdbPresencePoster(
             } else {
               setView('none');
               setCats(false);
+            }
+          } else if (isAndroid) {
+            // The TV remote is at the player or home screen. Close the channel
+            // list, then return from a movie or episode to where it was started.
+            // Otherwise a second Back within a few seconds leaves the app.
+            if (catsOpen) {
+              setCats(false);
+            } else if (curVod) {
+              void remoteRefs.current.handleStop?.();
+            } else if (Date.now() - lastTopLevelBackRef.current < 3000) {
+              detail.handled = false;
+            } else {
+              lastTopLevelBackRef.current = Date.now();
+              useToastStore.getState().addToast(i18n.t('common:pressBackAgainToExit'), 'success');
             }
           }
           break;
@@ -6240,7 +6264,7 @@ function useTmdbPresencePoster(
                 </button>
               )}
 
-              {!navHiddenTabs.includes('dvr') && (
+              {supportsDvr && !navHiddenTabs.includes('dvr') && (
                 <button
                   className={`segmented-btn ${activeView === 'dvr' ? 'active' : ''}`}
                   onClick={() => {
@@ -6312,7 +6336,7 @@ function useTmdbPresencePoster(
                 </button>
               )}
 
-              {jellyfinEnabled && !navHiddenTabs.includes('jellyfin') && (
+              {supportsJellyfinEmbed && jellyfinEnabled && !navHiddenTabs.includes('jellyfin') && (
                 <button
                   className={`segmented-btn ${activeView === 'jellyfin' ? 'active' : ''}`}
                   onClick={() => {
@@ -6459,7 +6483,7 @@ function useTmdbPresencePoster(
         </div>
 
         {/* Multiview Layout Picker */}
-        {!(activeView === 'none' && playbackSourceView) && (
+        {supportsMultiview && !(activeView === 'none' && playbackSourceView) && (
           <LayoutPicker
             currentLayout={multiviewLayout}
             onSelect={switchLayout}

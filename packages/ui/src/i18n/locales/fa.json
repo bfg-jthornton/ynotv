@@ -404,7 +404,8 @@
     "resultsCount_many": "{{count}} نتیجه",
     "resultsCount_two": "{{count}} نتیجه",
     "resultsCount_zero": "{{count}} نتیجه",
-    "syncPerformanceNote": "در حین همگام‌سازی، عملکرد ممکن است کندتر باشد."
+    "syncPerformanceNote": "در حین همگام‌سازی، عملکرد ممکن است کندتر باشد.",
+    "pressBackAgainToExit": "برای خروج دوباره بازگشت را فشار دهید"
   },
   "nav": {
     "epgButtons": {

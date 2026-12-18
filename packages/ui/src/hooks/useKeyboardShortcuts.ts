@@ -18,6 +18,7 @@ import type { View } from './useNavigation';
 import { Bridge } from '../services/tauri-bridge';
 import { parseCategoryIds } from './useChannels';
 import { useSettingsStore } from '../stores/settingsStore';
+import { supportsDvr, supportsJellyfinEmbed } from '../utils/platform';
 
 export interface UseKeyboardShortcutsOptions {
     // --- Current state values (accessed via latest ref pattern) ---
@@ -244,7 +245,7 @@ export function useKeyboardShortcuts(options: UseKeyboardShortcutsOptions): void
                 e.preventDefault();
                 setCategoriesOpen(false);
                 setActiveView((v) => (v === 'sports' ? 'none' : 'sports'));
-            } else if (matches('toggleDvr', key, code)) {
+            } else if (supportsDvr && matches('toggleDvr', key, code)) {
                 e.preventDefault();
                 setCategoriesOpen(false);
                 setActiveView((v) => (v === 'dvr' ? 'none' : 'dvr'));
@@ -260,7 +261,7 @@ export function useKeyboardShortcuts(options: UseKeyboardShortcutsOptions): void
                 e.preventDefault();
                 setCategoriesOpen(false);
                 setActiveView((v) => (v === 'stremio' ? 'none' : 'stremio'));
-            } else if (matches('toggleJellyfin', key, code)) {
+            } else if (supportsJellyfinEmbed && matches('toggleJellyfin', key, code)) {
                 if (latestRefs.current.jellyfinEnabled) {
                     e.preventDefault();
                     setCategoriesOpen(false);

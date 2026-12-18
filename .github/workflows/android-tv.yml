@@ -1,0 +1,149 @@
+name: Android TV APK
+
+# Pushes and pull requests build an unsigned debug APK with no secrets. A signed release
+# is built only when someone runs this workflow by hand on a chosen revision,
+# and only after the android-release environment approves access to the key.
+on:
+  push:
+    branches: [android-tv]
+  pull_request:
+    branches: [android-tv]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit, tag or branch to build
+        required: true
+        default: android-tv
+      release:
+        description: Build a signed release APK (needs the android-release environment)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-tv-${{ github.event.pull_request.number || github.ref }}-${{ inputs.release && 'release' || 'debug' }}
+  cancel-in-progress: true
+
+env:
+  NDK_VERSION: 28.2.13676358
+  ANDROID_PLATFORM: android-36
+  ANDROID_BUILD_TOOLS: 36.0.0
+
+jobs:
+  apk:
+    if: github.repository == 'bfg-jthornton/ynotv'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment: ${{ inputs.release && 'android-release' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - name: Install Android SDK packages
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;$ANDROID_PLATFORM" "build-tools;$ANDROID_BUILD_TOOLS" \
+            "platform-tools" "ndk;$NDK_VERSION" > /dev/null
+          echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check UI types and languages
+        run: pnpm --dir packages/ui typecheck
+
+      - name: Run UI tests
+        run: pnpm --dir packages/ui test
+
+      - name: Restore release key
+        if: inputs.release
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 is not set in the android-release environment."
+            exit 1
+          fi
+          keystore="$RUNNER_TEMP/ynotv-release.jks"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          echo "ANDROID_KEYSTORE_FILE=$keystore" >> "$GITHUB_ENV"
+
+      - name: Build APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ inputs.release && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          ANDROID_KEY_ALIAS: ${{ inputs.release && secrets.ANDROID_KEY_ALIAS || '' }}
+          ANDROID_KEY_PASSWORD: ${{ inputs.release && secrets.ANDROID_KEY_PASSWORD || '' }}
+        run: |
+          version=$(node -p "require('./packages/app/src-tauri/tauri.conf.json').version")
+          if [ "${{ inputs.release }}" = "true" ]; then
+            # Every run number is higher than the last, so each release installs
+            # as an update. The base keeps it above Tauri's own code (2005007 for 2.5.7).
+            export ANDROID_VERSION_CODE=$((10000000 + GITHUB_RUN_NUMBER))
+            export ANDROID_VERSION_NAME="$version-tv.$GITHUB_RUN_NUMBER"
+            pnpm --filter @ynotv/app tauri android build --apk --target aarch64 armv7
+          else
+            pnpm --filter @ynotv/app tauri android build --debug --apk --target aarch64 armv7
+          fi
+
+      - name: Check the APK
+        id: check
+        run: |
+          apk=$(find packages/app/src-tauri/gen/android/app/build/outputs/apk/universal -name '*.apk' | head -n 1)
+          [ -n "$apk" ] || { echo "::error::No universal APK was produced."; exit 1; }
+          tools="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS"
+          libs=$(unzip -l "$apk" | awk '{print $4}' | grep '^lib/.*\.so$' | cut -d/ -f2 | sort -u | tr '\n' ' ')
+          echo "Native library folders: $libs"
+          for abi in arm64-v8a armeabi-v7a; do
+            case " $libs " in *" $abi "*) ;; *) echo "::error::$abi libraries are missing."; exit 1 ;; esac
+          done
+          badging=$("$tools/aapt2" dump badging "$apk")
+          echo "$badging" | grep -E "^package:|leanback-launchable|uses-feature-not-required|application: .*banner" || true
+          echo "$badging" | grep -q "leanback-launchable-activity" || { echo "::error::No TV launcher entry."; exit 1; }
+          if [ "${{ inputs.release }}" = "true" ]; then
+            "$tools/apksigner" verify --print-certs "$apk" | grep -E "Signer #1 certificate (DN|SHA-256)"
+          fi
+          sha256sum "$apk" | tee "$apk.sha256"
+          {
+            echo "### Android TV APK"
+            echo
+            echo "- Commit: \`$(git rev-parse HEAD)\`"
+            echo "- File: \`$(basename "$apk")\`"
+            echo "- SHA-256: \`$(cut -d' ' -f1 "$apk.sha256")\`"
+            echo "- Native libraries: $libs"
+            echo "- Signed for release: ${{ inputs.release && 'yes' || 'no (debug build)' }}"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "apk=$apk" >> "$GITHUB_OUTPUT"
+
+      - name: Remove release key
+        if: always() && inputs.release
+        run: rm -f "$RUNNER_TEMP/ynotv-release.jks"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ynotv-android-tv-${{ inputs.release && 'release' || 'debug' }}-${{ github.run_number }}
+          path: |
+            ${{ steps.check.outputs.apk }}
+            ${{ steps.check.outputs.apk }}.sha256
+          if-no-files-found: error
+          retention-days: 30

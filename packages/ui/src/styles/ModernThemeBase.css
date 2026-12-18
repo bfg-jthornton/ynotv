@@ -4,9 +4,10 @@
    Loaded at runtime by src/utils/uiDesign.ts (applyUiDesign).
    ========================================================================== */
 
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Fraunces:ital,opsz,wght@0,9..144,100..900;1,9..144,100..900&display=swap');
-
-@import url('https://api.fontshare.com/v2/css?f[]=switzer@300,400,500,600,700&f[]=cabinet-grotesk@300,400,500,600,700,800&f[]=sentient@300,400,500,600,700&display=swap');
+/* Inter, the default UI font, is bundled. The optional fonts (Switzer,
+ * Sentient, Fraunces, Cabinet Grotesk) are downloaded only when chosen in
+ * Settings; see loadOptionalFont in stores/settingsDomApplier.ts. */
+@import './InterFont.css';
 
 /* Override font-display from CDN stylesheets (which use 'swap') to 'block'.
  * font-display: swap causes FOUT (Flash of Unstyled Text) — the browser renders

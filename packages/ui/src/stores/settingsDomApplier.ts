@@ -93,6 +93,31 @@ function removeStyle(prop: string) {
   root()?.style.removeProperty(prop);
 }
 
+// Stylesheets for the optional UI fonts. Inter is bundled; these download
+// only once someone picks the font, so startup never waits on the network.
+const OPTIONAL_FONT_CSS: Record<string, string> = {
+  Fraunces: 'https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,100..900;1,9..144,100..900&display=swap',
+  Switzer: 'https://api.fontshare.com/v2/css?f[]=switzer@300,400,500,600,700&display=swap',
+  'Cabinet Grotesk': 'https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@300,400,500,600,700,800&display=swap',
+  Sentient: 'https://api.fontshare.com/v2/css?f[]=sentient@300,400,500,600,700&display=swap',
+};
+
+function loadOptionalFont(name: string): Promise<void> {
+  const href = OPTIONAL_FONT_CSS[name];
+  if (!href) return Promise.resolve();
+  const id = `optional-font-${name.replace(/\s+/g, '-').toLowerCase()}`;
+  if (document.getElementById(id)) return Promise.resolve();
+  return new Promise((resolve) => {
+    const link = document.createElement('link');
+    link.id = id;
+    link.rel = 'stylesheet';
+    link.href = href;
+    link.onload = () => resolve();
+    link.onerror = () => resolve();
+    document.head.appendChild(link);
+  });
+}
+
 function toggleClass(name: string, on: boolean) {
   const el = root();
   if (!el) return;
@@ -186,7 +211,8 @@ export function applySettingsDom(state: SettingsState): void {
 
     // Pre-load the selected font before applying it to avoid any remaining FOUT.
     if (fontFaceName && document.fonts) {
-      document.fonts.load(`400 1em '${fontFaceName}'`).then(() => {
+      const faceName = fontFaceName;
+      loadOptionalFont(faceName).then(() => document.fonts.load(`400 1em '${faceName}'`)).then(() => {
         el.style.setProperty('--font-family', fontValue);
       }).catch(() => {
         el.style.setProperty('--font-family', fontValue);

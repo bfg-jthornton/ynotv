@@ -1300,9 +1300,11 @@ export function moveSpatialFocus(dir: SpatialDir): boolean {
     let score = primary + secondary * 2.5;
 
     // 0a. Entering the Settings sidebar from the page lands on the open
-    // section, not whichever entry happens to sit on the same row.
+    // section, not whichever entry happens to sit on the same row. The other
+    // entries are pushed back rather than the open one pulled forward, so a
+    // tab or field still to the left on the page wins first.
     if (dir === 'left' && !current.closest('.settings-sidebar') && cand.closest('.settings-sidebar')) {
-      if (cand.classList.contains('active')) score -= 5000;
+      if (!cand.classList.contains('active')) score += 5000;
     }
 
     // 0b. Leaving the Settings sidebar enters the page at its top: the open

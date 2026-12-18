@@ -157,4 +157,8 @@ tempfile = "3"
 [patch.crates-io]
 # Local patch adds: set_read_timeout(), receive_nonblocking(), connect_with_timeout()
 rust_cast = { path = "vendor/rust_cast" }
+# tao 0.34.5 with tao 0.35's Android screen-size fallback, so the app starts on
+# Android 7-10 TVs. Only src/platform_impl/android changes; drop this once Tauri
+# moves to tao 0.35 or later.
+tao = { path = "vendor/tao" }
 

@@ -19,6 +19,8 @@ val releaseKeystore = System.getenv("ANDROID_KEYSTORE_FILE")?.takeIf { it.isNotB
 
 android {
     compileSdk = 36
+    // The NDK that builds the Rust libraries; Gradle strips them with it too.
+    ndkVersion = "28.2.13676358"
     namespace = "com.ynotv.app"
     defaultConfig {
         // IPTV providers overwhelmingly serve plain http:// streams and EPGs.
@@ -48,11 +50,8 @@ android {
             isDebuggable = true
             isJniDebuggable = true
             isMinifyEnabled = false
-            packaging {                jniLibs.keepDebugSymbols.add("*/arm64-v8a/*.so")
-                jniLibs.keepDebugSymbols.add("*/armeabi-v7a/*.so")
-                jniLibs.keepDebugSymbols.add("*/x86/*.so")
-                jniLibs.keepDebugSymbols.add("*/x86_64/*.so")
-            }
+            // Native debug symbols are left out: with them the test APK is over
+            // 1 GB, too large to sideload onto a TV.
         }
         getByName("release") {
             if (releaseKeystore != null) signingConfig = signingConfigs.getByName("release")

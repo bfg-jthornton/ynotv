@@ -11,7 +11,7 @@
  * the remote still changes channel / seeks.
  */
 
-import { dispatchSpatialNav } from './spatialNavigation';
+import { dispatchSpatialNav, isHeldTextField } from './spatialNavigation';
 import { setNavSource } from './controllerTextInput';
 import { isAndroid } from '../utils/platform';
 
@@ -38,7 +38,8 @@ const MEDIA_KEYS: Record<string, { event: string; detail?: Record<string, number
 };
 
 function isTextEntry(el: Element | null): boolean {
-  if (!el) return false;
+  // Highlighted but not opened: the arrows keep navigating.
+  if (!el || isHeldTextField(el)) return false;
   if (el instanceof HTMLTextAreaElement) return true;
   if (el instanceof HTMLInputElement) {
     return !['button', 'checkbox', 'radio', 'range', 'submit', 'reset'].includes(el.type);

@@ -410,6 +410,22 @@ class ExoPlayerPlugin(private val activity: Activity) : Plugin(activity) {
     }
   }
 
+  /**
+   * Restart after a setting that needs a fresh start (proxy). RestartActivity,
+   * in its own process, ends this one and opens the app again.
+   */
+  @Command
+  fun restartApp(invoke: Invoke) {
+    onUi(invoke) {
+      releasePlayer()
+      val restart = android.content.Intent(activity, RestartActivity::class.java)
+        .putExtra(RestartActivity.EXTRA_MAIN_PID, android.os.Process.myPid())
+        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+      activity.startActivity(restart)
+      null
+    }
+  }
+
   @Command
   fun stop(invoke: Invoke) {
     onUi(invoke) {

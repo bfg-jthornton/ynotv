@@ -7,6 +7,37 @@
 import './spatialNavigation.css';
 import { listen } from '@tauri-apps/api/event';
 import { jellyfinEmbedNav } from './jellyfin';
+import { isAndroid } from '../utils/platform';
+
+/**
+ * Android TV opens its on-screen keyboard as soon as a text box is focused,
+ * and the keyboard then takes the remote's arrows. So the remote only
+ * highlights a text box (held read-only); OK opens it for typing.
+ */
+const NON_TEXT_INPUT_TYPES = ['button', 'checkbox', 'radio', 'range', 'submit', 'reset', 'color', 'file'];
+
+function isTextField(el: HTMLElement): el is HTMLInputElement | HTMLTextAreaElement {
+  if (el instanceof HTMLTextAreaElement) return true;
+  return el instanceof HTMLInputElement && !NON_TEXT_INPUT_TYPES.includes(el.type);
+}
+
+function holdTextFieldClosed(el: HTMLElement): void {
+  if (!isAndroid || !isTextField(el) || el.readOnly) return;
+  el.readOnly = true;
+  el.dataset.tvHeld = '1';
+  el.addEventListener('blur', () => releaseTextField(el), { once: true });
+}
+
+function releaseTextField(el: HTMLElement): void {
+  if (el.dataset.tvHeld !== '1') return;
+  delete el.dataset.tvHeld;
+  (el as HTMLInputElement).readOnly = false;
+}
+
+/** A text box the remote is on but has not opened for typing. */
+export function isHeldTextField(el: Element | null): boolean {
+  return el instanceof HTMLElement && el.dataset.tvHeld === '1';
+}
 
 export type SpatialDir = 'up' | 'down' | 'left' | 'right';
 
@@ -488,6 +519,7 @@ export function applyTvFocus(el: HTMLElement) {
   }
 
   // Don't let the native focus scroll fight the positioning below.
+  holdTextFieldClosed(el);
   el.focus({ preventScroll: true });
 
   // Scroll all scrollable parent containers (both horizontal rails and vertical views)
@@ -1181,6 +1213,24 @@ export function moveSpatialFocus(dir: SpatialDir): boolean {
   let bestElement: HTMLElement | null = null;
   let minScore = Infinity;
 
+  // Pages read top to bottom: Up/Down goes to the nearest row first and picks
+  // within it, rather than to a well-aligned item further away (from the
+  // Settings TMDB tab, Down skipped the token field for the poster cards).
+  // Applied after every rule below, so a row the rules exclude (the Settings
+  // sidebar beside the page) never counts as the nearest one.
+  const vertical = dir === 'down' || dir === 'up';
+  const rowGap = (r: DOMRect) => Math.max(0, dir === 'down' ? r.top - curRect.bottom : curRect.top - r.bottom);
+  const allowed: Array<{ el: HTMLElement; score: number; gap: number }> = [];
+
+  // Entering a Settings page: its sub-tab bar counts as the top only when it
+  // is the top (the Controllers page has button tabs further down).
+  let settingsPageTop = Infinity;
+  if (dir === 'right' && current.closest('.settings-sidebar')) {
+    for (const cand of candidates) {
+      if (cand.closest('.settings-content')) settingsPageTop = Math.min(settingsPageTop, cand.getBoundingClientRect().top);
+    }
+  }
+
   for (const cand of candidates) {
     if (cand === current) continue;
 
@@ -1259,7 +1309,7 @@ export function moveSpatialFocus(dir: SpatialDir): boolean {
     // sub-tab when there are sub-tabs, otherwise the highest item.
     if (dir === 'right' && current.closest('.settings-sidebar')) {
       if (!cand.closest('.settings-content')) continue;
-      score = rect.top - 50000 - (cand.matches('.settings-tab.active') ? 50000 : 0);
+      score = rect.top - 50000 - (cand.matches('.settings-tab.active') && rect.top <= settingsPageTop + 60 ? 50000 : 0);
     }
 
     // 0. Left/Right stays on the current row while that row has a target,
@@ -1442,9 +1492,15 @@ export function moveSpatialFocus(dir: SpatialDir): boolean {
       }
     }
 
-    if (score < minScore) {
-      minScore = score;
-      bestElement = cand;
+    allowed.push({ el: cand, score, gap: vertical ? rowGap(rect) : 0 });
+  }
+
+  const nearestRowGap = allowed.reduce((min, a) => Math.min(min, a.gap), Infinity);
+  for (const a of allowed) {
+    if (a.gap > nearestRowGap + 24) continue;
+    if (a.score < minScore) {
+      minScore = a.score;
+      bestElement = a.el;
     }
   }
 
@@ -1493,6 +1549,14 @@ export function dispatchSpatialNav(action: SpatialDir | 'select' | 'back'): bool
     if (active) {
       // Still busy (disabled): keep the highlight where it is.
       if ((active as HTMLButtonElement).disabled) return true;
+      // OK on a highlighted text box opens it for typing (and the keyboard).
+      if (isHeldTextField(active)) {
+        releaseTextField(active);
+        active.blur();
+        active.focus({ preventScroll: true });
+        active.click();
+        return true;
+      }
       if (document.activeElement !== active) active.focus({ preventScroll: true });
       const rowCb = active.hasAttribute('data-tv-row') ? rowCheckbox.get(active) : undefined;
       if (rowCb && rowCb.isConnected) {

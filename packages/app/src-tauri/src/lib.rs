@@ -1427,6 +1427,21 @@ async fn exit_app<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
     }
 }
 
+/// Restart after a setting that only takes effect on a fresh start (proxy).
+/// Desktop uses the process plugin's relaunch instead.
+#[tauri::command]
+async fn restart_app<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        mpv_core::restart_app(&app).await
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Err("restart_app is only used on Android; use relaunch instead".into())
+    }
+}
+
 #[tauri::command]
 async fn mpv_stop<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
     #[cfg(target_os = "macos")]
@@ -5833,6 +5848,7 @@ pub fn run() {
             mpv_resume,
             mpv_stop,
             exit_app,
+            restart_app,
             mpv_set_volume,
             mpv_seek,
             mpv_cycle_audio,

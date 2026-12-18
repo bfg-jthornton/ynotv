@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
-import { relaunch } from '@tauri-apps/plugin-process';
+import { restartApp } from '../../services/appRestart';
 import { useTranslation } from 'react-i18next';
 import i18n, { translateNativeError } from '../../i18n';
 import type { SavedProxyProfile } from '../../types/app';
+import { isAndroid } from '../../utils/platform';
 import '../Modal.css';
 
 interface ProxyTabProps {
@@ -208,7 +209,7 @@ export function ProxyTab({
       setSaveStatus('success');
       
       // Relaunch the application to fully apply proxy variables system-wide
-      await relaunch();
+      await restartApp();
     } catch (err) {
       console.error('[ProxyTab] Failed to save and restart:', err);
       setSaveStatus('error');
@@ -237,7 +238,7 @@ export function ProxyTab({
       setSaveStatus('success');
       
       // Relaunch the application to revert settings system-wide
-      await relaunch();
+      await restartApp();
     } catch (err) {
       console.error('[ProxyTab] Failed to disable and restart:', err);
       setSaveStatus('error');
@@ -316,7 +317,7 @@ export function ProxyTab({
         </div>
 
         <p className="section-description">
-          {i18n.t('settings:proxy.description')}
+          {i18n.t(isAndroid ? 'settings:proxy.descriptionTv' : 'settings:proxy.description')}
         </p>
 
         <div className="tmdb-form" style={{ marginTop: '1.5rem' }}>
@@ -592,7 +593,7 @@ export function ProxyTab({
                   <>
                     {i18n.t('settings:proxy.egressIp')}: <strong style={{ color: '#10b981' }}>{testResult.ip}</strong>
                     <div style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', marginTop: '0.25rem', fontFamily: 'sans-serif' }}>
-                      {i18n.t('settings:proxy.routingOk')}
+                      {i18n.t(isAndroid ? 'settings:proxy.routingOkTv' : 'settings:proxy.routingOk')}
                     </div>
                   </>
                 ) : (
@@ -606,7 +607,8 @@ export function ProxyTab({
         </div>
       </div>
 
-      {/* Verification / FAQ Guide */}
+      {/* Verification / FAQ Guide (desktop: it explains the video player's proxy argument) */}
+      {!isAndroid && (
       <div className="settings-section" style={{ marginTop: '2.5rem', borderTop: '1px solid var(--surface-border)', paddingTop: '1.5rem', paddingBottom: '1.5rem' }}>
         <div className="section-header">
           <h3>{i18n.t('settings:proxy.faqTitle')}</h3>
@@ -632,10 +634,13 @@ export function ProxyTab({
           </div>
         </div>
       </div>
+      )}
 
-      <p className="settings-disclaimer">
-        {i18n.t('settings:proxy.disclaimer')}
-      </p>
+      {!isAndroid && (
+        <p className="settings-disclaimer">
+          {i18n.t('settings:proxy.disclaimer')}
+        </p>
+      )}
 
       {showRestartModal && (
         <div className="modal-overlay" onClick={() => setShowRestartModal(false)}>

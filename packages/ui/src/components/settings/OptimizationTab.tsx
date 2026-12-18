@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { relaunch } from '@tauri-apps/plugin-process';
+import { restartApp } from '../../services/appRestart';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { useTranslation } from 'react-i18next';
 import i18n from '../../i18n';
@@ -38,7 +38,7 @@ export function OptimizationTab() {
     }
     setShowRestartModal(false);
     try {
-      await relaunch();
+      await restartApp();
     } catch (e) {
       console.error('[OptimizationTab] Failed to relaunch app:', e);
     }

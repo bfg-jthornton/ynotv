@@ -9,6 +9,7 @@ import type { Source } from '@ynotv/core';
 import './PlaybackTab.css'; // Reuse existing tab styles for toggle
 import { useTranslation } from 'react-i18next';
 import i18n from '../../i18n';
+import { supportsStreamMetadata } from '../../utils/platform';
 
 interface ChannelsTabProps {
   channelSortOrder: 'alphabetical' | 'number' | 'provider';
@@ -137,7 +138,7 @@ export function ChannelsTab({
               <h3>{i18n.t('settings:livetv.channels.probeSection')}</h3>
             </div>
             <p className="section-description">
-              {i18n.t('settings:livetv.channels.probeSectionSub')}
+              {i18n.t(supportsStreamMetadata ? 'settings:livetv.channels.probeSectionSub' : 'settings:livetv.channels.probeSectionSubTv')}
             </p>
             <div style={{ marginTop: '12px' }}>
               <button

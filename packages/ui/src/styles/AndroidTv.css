@@ -147,7 +147,7 @@ html.platform-android input[type="checkbox"] + [class*="slider"] {
   display: none !important;
 }
 
-html.platform-android input[type="checkbox"] {
+html.platform-android input[type="checkbox"]:not([style*="display: none"]) {
   -webkit-appearance: none !important;
   appearance: none !important;
   position: relative !important;
@@ -196,4 +196,24 @@ html.platform-android input[type="checkbox"]:disabled {
 html.platform-android .settings-panel [data-tv-row] {
   padding-inline: 12px !important;
   margin-inline: -12px !important;
+}
+
+/* --------------------------------------------------------------------------
+   Streaming catalog cards (Settings > Metadata): no borders, four across on
+   a TV, logos kept inside their card. Selection shows as the check and a
+   full-strength logo; the remote's highlight frames the focused card.
+   -------------------------------------------------------------------------- */
+html.platform-android .streaming-providers-grid {
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)) !important;
+}
+
+html.platform-android .streaming-provider-card {
+  border: none !important;
+  min-width: 0;
+}
+
+html.platform-android .streaming-provider-card img {
+  min-width: 0;
+  max-width: 100%;
+  object-fit: contain;
 }

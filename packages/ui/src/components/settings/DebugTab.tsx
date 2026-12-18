@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18n from '../../i18n';
-import { supportsFolderAccess } from '../../utils/platform';
+import { isAndroid, supportsFolderAccess, supportsMpvTuning } from '../../utils/platform';
 import {
   formatBytes,
   getLocalStorageUsage,
@@ -100,7 +100,7 @@ export function DebugTab({
             <span className="genre-name">{i18n.t('settings:debug.enableLogging')}</span>
           </label>
           <p className="form-hint" style={{ marginTop: '0.5rem' }}>
-            {i18n.t('settings:debug.enableLoggingHint')}
+            {i18n.t(isAndroid ? 'settings:debug.enableLoggingHintTv' : 'settings:debug.enableLoggingHint')}
           </p>
         </div>
 
@@ -118,6 +118,8 @@ export function DebugTab({
           </p>
         </div>
 
+        {/* Support mode turns on the desktop video player's detailed log. */}
+        {supportsMpvTuning && (
         <div className="tmdb-form" style={{ marginTop: '1.5rem' }}>
           <label className="genre-checkbox" style={{ maxWidth: '420px' }}>
             <input
@@ -131,6 +133,7 @@ export function DebugTab({
             {i18n.t('settings:debug.supportModeHint')}
           </p>
         </div>
+        )}
 
         <div className="tmdb-form" style={{ marginTop: '1.5rem', maxWidth: '320px' }}>
           <label className="settings-label" style={{ display: 'block', marginBottom: '0.5rem', color: 'var(--text-primary)', fontSize: '0.9rem' }}>

@@ -399,6 +399,11 @@ pub async fn exit_app<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     call(app, "exitApp", json!({})).await.map(|_| ())
 }
 
+pub async fn restart_app<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+    kill_mpv(app).await;
+    call(app, "restartApp", json!({})).await.map(|_| ())
+}
+
 pub async fn stop<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     call_if_ready(app, "stop", json!({})).await
 }

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { relaunch } from '@tauri-apps/plugin-process';
+import { restartApp } from '../../services/appRestart';
 import { useTranslation } from 'react-i18next';
 import i18n from '../../i18n';
 import '../Modal.css';
@@ -220,7 +220,7 @@ export function PlaybackTab({
   const handleEngineRestartNow = async () => {
     setShowEngineRestartModal(false);
     try {
-      await relaunch();
+      await restartApp();
     } catch (e) {
       console.error('[PlaybackTab] Failed to relaunch:', e);
     }
@@ -288,7 +288,7 @@ export function PlaybackTab({
     }
     setShowRestartModal(false);
     try {
-      await relaunch();
+      await restartApp();
     } catch (e) {
       console.error('[PlaybackTab] Failed to relaunch:', e);
     }
@@ -649,7 +649,7 @@ export function PlaybackTab({
                 <div className="timeshift-toggle-info">
                   <span className="timeshift-toggle-label">{i18n.t('settings:playback.eventReconnect')}</span>
                   <span className="timeshift-toggle-sub">
-                    {i18n.t('settings:playback.eventReconnectSub')}
+                    {i18n.t(isAndroid ? 'settings:playback.eventReconnectSubTv' : 'settings:playback.eventReconnectSub')}
                   </span>
                 </div>
                 <label className="toggle-switch">
@@ -672,7 +672,7 @@ export function PlaybackTab({
                 <div className="timeshift-toggle-info">
                   <span className="timeshift-toggle-label">{i18n.t('settings:playback.stallDetection')}</span>
                   <span className="timeshift-toggle-sub">
-                    {i18n.t('settings:playback.stallDetectionSub')}
+                    {i18n.t(isAndroid ? 'settings:playback.stallDetectionSubTv' : 'settings:playback.stallDetectionSub')}
                   </span>
                 </div>
                 <label className="toggle-switch">

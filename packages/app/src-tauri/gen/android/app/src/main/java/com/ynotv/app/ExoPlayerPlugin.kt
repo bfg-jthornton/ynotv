@@ -142,6 +142,9 @@ class ExoPlayerPlugin(private val activity: Activity) : Plugin(activity) {
   private var volume = 100.0
   private var muted = false
 
+  /** Paused because the app left the screen (Home, Back, standby); resumed on return. */
+  private var suspended = false
+
   private var awaitingLoaded = false
   private var suppressNextLoaded = false
   private var loadedSeq = 0L
@@ -206,6 +209,24 @@ class ExoPlayerPlugin(private val activity: Activity) : Plugin(activity) {
     activity.runOnUiThread { releasePlayer() }
   }
 
+  // Activity callbacks arrive on the UI thread. Sound must stop when the TV
+  // leaves the app, and playback picks up again when the viewer comes back.
+  override fun onPause() {
+    val exo = player ?: return
+    if (exo.playWhenReady) {
+      suspended = true
+      exo.playWhenReady = false
+    }
+  }
+
+  override fun onResume() {
+    val exo = player ?: return
+    if (!suspended) return
+    suspended = false
+    if (exo.isCurrentMediaItemLive) exo.seekToDefaultPosition()
+    exo.playWhenReady = true
+  }
+
   private fun buildMediaSourceFactory(): DefaultMediaSourceFactory {
     val headers = mutableMapOf<String, String>()
     http.headers?.split(',')?.forEach { field ->
@@ -244,7 +265,10 @@ class ExoPlayerPlugin(private val activity: Activity) : Plugin(activity) {
     val surface = SurfaceView(activity)
     aspect.addView(surface, FrameLayout.LayoutParams(MATCH, MATCH))
     frame.addView(aspect, FrameLayout.LayoutParams(MATCH, MATCH, Gravity.CENTER))
-    val subs = SubtitleView(activity).apply { visibility = View.GONE }
+    // Visible by default like mpv's sub-visibility: text tracks start disabled,
+    // and subtitles selected without the bridge (cycle hotkey, add-on autoselect)
+    // must still show.
+    val subs = SubtitleView(activity)
     frame.addView(subs, FrameLayout.LayoutParams(MATCH, MATCH))
     frame.visibility = View.GONE
 
@@ -328,6 +352,7 @@ class ExoPlayerPlugin(private val activity: Activity) : Plugin(activity) {
     currentItem = null
     externalSubtitles.clear()
     pendingSubtitleSelect = null
+    suspended = false
     activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
   }
 
@@ -375,6 +400,7 @@ class ExoPlayerPlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun stop(invoke: Invoke) {
     onUi(invoke) {
+      suspended = false
       player?.stop()
       player?.clearMediaItems()
       currentItem = null
@@ -388,6 +414,7 @@ class ExoPlayerPlugin(private val activity: Activity) : Plugin(activity) {
   fun setPaused(invoke: Invoke) {
     val args = invoke.parseArgs(PausedArgs::class.java)
     onUi(invoke) {
+      suspended = false
       requirePlayer().playWhenReady = !args.paused
       null
     }
@@ -513,6 +540,7 @@ class ExoPlayerPlugin(private val activity: Activity) : Plugin(activity) {
       val duration = exo.duration
       val live = exo.isCurrentMediaItemLive
       obj.put("playWhenReady", exo.playWhenReady)
+      obj.put("suspended", suspended)
       obj.put("isPlaying", exo.isPlaying)
       obj.put("buffering", state == Player.STATE_BUFFERING)
       obj.put("ended", state == Player.STATE_ENDED)
@@ -625,6 +653,8 @@ class ExoPlayerPlugin(private val activity: Activity) : Plugin(activity) {
       .setTrackTypeDisabled(trackType(ref.type), false)
       .setOverrideForType(TrackSelectionOverride(ref.group.mediaTrackGroup, ref.index))
       .build()
+    // Choosing a subtitle means showing it, even after an earlier "Off" hid the view.
+    if (ref.type == "sub") subtitleView?.visibility = View.VISIBLE
   }
 
   @Command

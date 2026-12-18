@@ -51,6 +51,8 @@ pub struct MpvStatus {
 #[serde(rename_all = "camelCase", default)]
 struct PlayerSnapshot {
     play_when_ready: bool,
+    /// Paused only because the app is in the background; resumes on return.
+    suspended: bool,
     is_playing: bool,
     buffering: bool,
     ended: bool,
@@ -293,7 +295,9 @@ fn spawn_status_monitor<R: Runtime>(
                 Some(Value::Bool(false))
             };
             let status = MpvStatus {
-                playing: snapshot.play_when_ready && !snapshot.ended,
+                // A background pause is not a viewer pause: reporting it would
+                // look like a natural end to the episode autoplay check.
+                playing: (snapshot.play_when_ready || snapshot.suspended) && !snapshot.ended,
                 volume: snapshot.volume,
                 muted: snapshot.muted,
                 position: snapshot.position,

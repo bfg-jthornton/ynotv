@@ -7,4 +7,6 @@
     <color name="teal_700">#FF018786</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    <!-- Same as #boot-splash in packages/ui/index.html -->
+    <color name="boot_background">#FF0B0E14</color>
 </resources>

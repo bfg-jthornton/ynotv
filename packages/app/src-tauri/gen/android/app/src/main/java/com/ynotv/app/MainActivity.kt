@@ -1,5 +1,6 @@
 package com.ynotv.app
 
+import android.graphics.Color
 import android.os.Bundle
 import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
@@ -16,6 +17,10 @@ class MainActivity : TauriActivity() {
   }
 
   override fun onWebViewCreate(webView: WebView) {
+    // The page is transparent (video plays behind it). Without this the
+    // WebView paints white until the player starts, a few seconds on older TVs.
+    webView.setBackgroundColor(Color.TRANSPARENT)
+
     // Hand Back to the page's spatial navigation (services/tvRemote.ts). If the
     // page isn't ready or doesn't handle it, leave the app like Home would.
     onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {

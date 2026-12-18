@@ -2816,9 +2816,10 @@ function useTmdbPresencePoster(
 
   // Remember the open section for the "Last opened section" startup choice.
   // Only after the startup view has been applied, so the home screen shown
-  // while settings load is never saved over it.
+  // while settings load is never saved over it. The home screen is not a
+  // choice: it is where closing a section or starting a video lands.
   useEffect(() => {
-    if (!startupAppliedRef.current || !STARTUP_VIEWS.includes(activeView)) return;
+    if (!startupAppliedRef.current || activeView === 'none' || !STARTUP_VIEWS.includes(activeView)) return;
     try {
       localStorage.setItem(LAST_VIEW_KEY, activeView);
     } catch {

@@ -64,8 +64,8 @@ async fn run_cleanup(db: &Arc<DvrDatabase>) -> Result<()> {
 
     // Get storage path
     let storage_path = if settings.storage_path.is_empty() {
-        let home = dirs::home_dir()
-            .ok_or_else(|| anyhow::anyhow!("Failed to get home directory"))?;
+        // No home folder (Android): nothing has been recorded there to clean up.
+        let Some(home) = dirs::home_dir() else { return Ok(()) };
         home.join("Videos").join("IPTV-Recordings")
     } else {
         std::path::PathBuf::from(&settings.storage_path)

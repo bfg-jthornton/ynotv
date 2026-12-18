@@ -90,7 +90,7 @@ impl RecordingManager {
         };
 
         // Get default storage path
-        let default_storage = get_default_storage_path()?;
+        let default_storage = get_default_storage_path(app_handle)?;
         info!("Default storage: {:?}", default_storage);
 
         // Ensure storage directory exists (only if FFmpeg is available)
@@ -1110,10 +1110,14 @@ pub fn find_ffmpeg(app_handle: &tauri::AppHandle) -> Result<PathBuf> {
 }
 
 /// Get default storage path
-fn get_default_storage_path() -> Result<PathBuf> {
-    let home = dirs::home_dir().context("Failed to get home directory")?;
-    let path = home.join("Videos").join("IPTV-Recordings");
-    Ok(path)
+/// Android has no home folder, so the app's own data folder is used there.
+fn get_default_storage_path(app_handle: &tauri::AppHandle) -> Result<PathBuf> {
+    if let Some(home) = dirs::home_dir() {
+        return Ok(home.join("Videos").join("IPTV-Recordings"));
+    }
+    use tauri::Manager;
+    let data = app_handle.path().app_data_dir().context("Failed to get home or app data directory")?;
+    Ok(data.join("IPTV-Recordings"))
 }
 
 /// Generate filename for recording

@@ -282,7 +282,7 @@ export function SubtitleControlModal({
   onAddonSubtitleSelect,
 }: SubtitleControlModalProps) {
   const { t } = useTranslation('subtitles');
-  const defaultLanguage = useSettingsStore((state) => state.subtitleSettings.defaultLanguage) || 'en';
+  const defaultLanguage = useSettingsStore((state) => state.subtitleSettings.defaultLanguage) || 'off';
   const setSubtitleSettings = useSettingsStore((state) => state.setSubtitleSettings);
   const [tracks, setTracks] = useState<Track[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -421,7 +421,7 @@ export function SubtitleControlModal({
       let key = '';
       let osToken = '';
       let prefProvider = 'subsource';
-      let defaultLanguage = 'en';
+      let defaultLanguage = 'off';
       if (settings.subtitleSettings) {
         const ss = settings.subtitleSettings;
         key = ss.subsourceApiKey || '';
@@ -438,7 +438,7 @@ export function SubtitleControlModal({
         } else {
           setProvider('subsource');
         }
-        defaultLanguage = ss.defaultLanguage || 'en';
+        defaultLanguage = ss.defaultLanguage || 'off';
         setSearchLang(defaultLanguage);
         setSize(ss.defaultSize || 35);
         setSubBackgroundEnabled(ss.subBackgroundEnabled ?? false);
@@ -457,7 +457,7 @@ export function SubtitleControlModal({
       return { key, osToken, prefProvider, defaultLanguage };
     } catch (e) {
       console.error('Failed to load subtitle settings:', e);
-      return { key: '', osToken: '', prefProvider: 'subsource', defaultLanguage: 'en' };
+      return { key: '', osToken: '', prefProvider: 'subsource', defaultLanguage: 'off' };
     }
   };
 

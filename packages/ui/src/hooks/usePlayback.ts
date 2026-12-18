@@ -2199,7 +2199,7 @@ export function usePlayback(options: UsePlaybackOptions): PlaybackState {
       return;
     }
     const ss = useSettingsStore.getState().subtitleSettings;
-    const rawDefaultLanguage = ss?.defaultLanguage || 'en';
+    const rawDefaultLanguage = ss?.defaultLanguage || 'off';
 
     const subTracks = providedSubTracks || (await Bridge.getTrackList()).filter((t: any) => t.type === 'sub');
 

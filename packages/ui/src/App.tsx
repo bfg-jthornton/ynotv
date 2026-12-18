@@ -25,7 +25,7 @@ import type { SettingsTabId } from './components/settings/SettingsSidebar';
 import { useModal } from './components/Modal';
 
 import { PlayerClock } from './components/PlayerClock';
-import { isAndroid, supportsDvr, supportsJellyfinEmbed, supportsMultiview } from './utils/platform';
+import { isAndroid, supportsDvr, supportsJellyfinEmbed, supportsMultiview, supportsPopout, supportsSelfUpdate, supportsWindowPip } from './utils/platform';
 import { NowPlayingBar } from './components/NowPlayingBar';
 import { PiPMediaBar } from './components/PiPMediaBar';
 import { ChannelInfoOverlay } from './components/ChannelInfoOverlay';
@@ -185,7 +185,7 @@ import { DEFAULT_BADGE_SOURCES, mergeDefaultBadgeSources, compileBadgeSources } 
 initUiDesign();
 
 // NEW: Extracted hooks
-import { useSettingsStore } from './stores/settingsStore';
+import { useSettingsStore, FIRST_RUN_VIEW } from './stores/settingsStore';
 import { usePlayback, pushNuvioPlaybackProgress } from './hooks/usePlayback';
 import { useNavigation } from './hooks/useNavigation';
 import { useWatchlist } from './hooks/useWatchlist';
@@ -392,6 +392,21 @@ function TransitionView({ visible, children, keepMounted = false }: TransitionVi
 // ============================================================================
 // App Component
 // ============================================================================
+
+// Main sections a launch can open on, and where the last one is remembered.
+const STARTUP_VIEWS: string[] = ['none', 'guide', 'movies', 'series', 'dvr', 'sports', 'calendar', 'stremio', 'nuvio'];
+const LAST_VIEW_KEY = 'ynotv.lastView';
+
+function readLastView(): string {
+  let view: string | null = null;
+  try {
+    view = localStorage.getItem(LAST_VIEW_KEY);
+  } catch {
+    // Unreadable storage: fall back below.
+  }
+  if (!view || !STARTUP_VIEWS.includes(view) || (view === 'dvr' && !supportsDvr)) return FIRST_RUN_VIEW;
+  return view;
+}
 
 function App() {
   const [layoutPickerOpen, setLayoutPickerOpen] = useState(false);
@@ -832,10 +847,12 @@ function App() {
         if (res.data?.stremioCacheFetchTimeout !== undefined) {
           setStremioCacheFetchTimeout(res.data.stremioCacheFetchTimeout as number);
         }
-        if (res.data?.popoutMode) {
+        // A popoutMode restored from a desktop backup would send every play to a
+        // popout/external player the TV app doesn't have.
+        if (res.data?.popoutMode && supportsPopout) {
           setPopoutMode(res.data.popoutMode as 'off' | 'popout' | 'external');
         }
-        if (res.data?.vodPlayerMode) {
+        if (res.data?.vodPlayerMode && supportsPopout) {
           setVodPlayerModeState(res.data.vodPlayerMode as 'embedded' | 'popout' | 'external');
         }
       } catch {}
@@ -2763,9 +2780,10 @@ function useTmdbPresencePoster(
     if (!layoutSettingsLoaded || startupAppliedRef.current) return;
     startupAppliedRef.current = true;
 
-    if (startupView && startupView !== 'none') {
-      setActiveView(startupView);
-      if (startupView === 'guide') {
+    const view = startupView === 'last' ? readLastView() : startupView;
+    if (view && view !== 'none') {
+      setActiveView(view);
+      if (view === 'guide') {
         setCategoriesOpen(!categoriesHidden);
       }
     }
@@ -2795,6 +2813,18 @@ function useTmdbPresencePoster(
       setTimeout(focusTab, 100);
     }
   }, [layoutSettingsLoaded, startupView, setActiveView, setCategoriesOpen, categoriesHidden]);
+
+  // Remember the open section for the "Last opened section" startup choice.
+  // Only after the startup view has been applied, so the home screen shown
+  // while settings load is never saved over it.
+  useEffect(() => {
+    if (!startupAppliedRef.current || !STARTUP_VIEWS.includes(activeView)) return;
+    try {
+      localStorage.setItem(LAST_VIEW_KEY, activeView);
+    } catch {
+      // Not remembered; the next launch opens the first-run section.
+    }
+  }, [activeView]);
 
   // Initialize navHiddenTabs and epgHiddenButtons in the shared store once settings are loaded
   const navStoreInitRef = useRef(false);
@@ -3797,7 +3827,7 @@ function useTmdbPresencePoster(
       setActiveStremioMeta(null);
       setActiveStremioEpisode(null);
     }
-    const effectiveMode = targetMode || info.preferredMode || vodPlayerModeRef.current;
+    const effectiveMode = supportsPopout ? targetMode || info.preferredMode || vodPlayerModeRef.current : 'embedded';
     if (effectiveMode === 'external') {
       handlePlayVodInExternal(info);
     } else if (effectiveMode === 'popout') {
@@ -4037,7 +4067,7 @@ function useTmdbPresencePoster(
       if (currentView === 'movies' || currentView === 'series' || currentView === 'stremio' || currentView === 'dvr' || currentView === 'nuvio') {
         setPlaybackSourceView(currentView);
       }
-      const effectiveMode = targetMode || vodPlayerModeRef.current;
+      const effectiveMode = supportsPopout ? targetMode || vodPlayerModeRef.current : 'embedded';
       if (effectiveMode === 'embedded') {
         setActiveViewRef.current?.('none');
       }
@@ -5970,6 +6000,8 @@ function useTmdbPresencePoster(
   // Check for Updates
   // ==========================================================================
   useEffect(() => {
+    // Android TV updates come through the store, not the in-app updater.
+    if (!supportsSelfUpdate) return;
     const checkUpdates = async () => {
       await new Promise(resolve => setTimeout(resolve, 5000));
       await checkForUpdatesSilent();
@@ -7005,7 +7037,7 @@ function useTmdbPresencePoster(
         compiledBadgeRules={compiledBadgeRules}
         compiledNuvioBadgeRules={compiledNuvioBadgeRules}
         pipMode={pipMode}
-        onTogglePip={togglePip}
+        onTogglePip={supportsWindowPip ? togglePip : undefined}
       />
 
       {/* PiP drag overlay + media bar */}
@@ -7443,7 +7475,7 @@ function useTmdbPresencePoster(
         timeshiftState={timeshiftState}
         onTimeshiftCatchUp={timeshiftState ? () => handleSeek(timeshiftState.cacheEnd - 1) : undefined}
         pipMode={pipMode}
-        onTogglePip={handlePipFromPreview}
+        onTogglePip={supportsWindowPip ? handlePipFromPreview : undefined}
         playerControlDesign={playerControlDesign}
         showVolumePercent={showVolumePercent}
         onToggleTransparentGuide={
@@ -7668,7 +7700,7 @@ function useTmdbPresencePoster(
           aspectRatio={heroAspectRatio}
           onSetAspectRatio={handleSetAspectRatio}
           pipMode={pipMode}
-          onTogglePip={handleTogglePip}
+          onTogglePip={supportsWindowPip ? handleTogglePip : undefined}
           onPreviewVideoRectChange={setPreviewVideoRect}
           multiviewLayout={multiviewLayout}
           sportsOverlayWidget={sportsOverlayWidget}

@@ -4,6 +4,7 @@ import { getVersion } from '@tauri-apps/api/app';
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18n from '../../i18n';
+import { supportsSelfUpdate } from '../../utils/platform';
 import ReactMarkdown from 'react-markdown';
 import './PlaybackTab.css'; // Reuse existing tab styles
 import './AboutTab.css';
@@ -196,6 +197,8 @@ export function AboutTab() {
             </button>
           </div>
 
+          {/* App icon, yt-dlp and the updater are desktop-only (the Android TV build updates through its store) */}
+          {supportsSelfUpdate && (<>
           <div className="about-section" style={{ marginTop: '24px', borderTop: '1px solid var(--surface-border)', paddingTop: '24px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
               <h4 style={{ margin: 0, fontSize: '1rem' }}>
@@ -301,6 +304,7 @@ export function AboutTab() {
               {i18n.t('settings:about.checkForUpdates')}
             </button>
           </div>
+          </>)}
 
           <div className="about-section" style={{ marginTop: '24px', borderTop: '1px solid var(--surface-border)', paddingTop: '24px' }}>
             <h4 style={{ margin: '0 0 12px 0', fontSize: '1rem' }}>{i18n.t('settings:about.changelog')}</h4>

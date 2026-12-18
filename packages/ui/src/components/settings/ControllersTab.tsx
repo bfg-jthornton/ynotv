@@ -13,6 +13,7 @@ import { generateQrDataUrl } from '../../utils/qrCode';
 import { ControllerVisualizer } from './ControllerVisualizer';
 import { ControllerRemapModal } from './ControllerRemapModal';
 import { PhoneRemoteCustomizer } from './PhoneRemoteCustomizer';
+import { isAndroid } from '../../utils/platform';
 import './ControllersTab.css';
 
 // Each entry id doubles as the i18n key suffix under settings:controllers.mapping.
@@ -400,20 +401,22 @@ export function ControllersTab() {
           </label>
         </div>
 
-        <div className="timeshift-toggle-row">
-          <div className="timeshift-toggle-info">
-            <span className="timeshift-toggle-label">{i18n.t('settings:controllers.backgroundListening')}</span>
-            <span className="timeshift-toggle-sub">{i18n.t('settings:controllers.backgroundListeningHint')}</span>
+        {!isAndroid && (
+          <div className="timeshift-toggle-row">
+            <div className="timeshift-toggle-info">
+              <span className="timeshift-toggle-label">{i18n.t('settings:controllers.backgroundListening')}</span>
+              <span className="timeshift-toggle-sub">{i18n.t('settings:controllers.backgroundListeningHint')}</span>
+            </div>
+            <label className="toggle-switch">
+              <input
+                type="checkbox"
+                checked={controllerBackgroundListening}
+                onChange={(e) => setControllerBackgroundListening(e.target.checked)}
+              />
+              <span className="toggle-slider" />
+            </label>
           </div>
-          <label className="toggle-switch">
-            <input
-              type="checkbox"
-              checked={controllerBackgroundListening}
-              onChange={(e) => setControllerBackgroundListening(e.target.checked)}
-            />
-            <span className="toggle-slider" />
-          </label>
-        </div>
+        )}
 
         {/* Live Detected Controllers Status & Interactive Visualizer */}
         <div className="device-status-card">
@@ -678,13 +681,15 @@ export function ControllersTab() {
                     ? i18n.t('settings:controllers.remote.copied')
                     : i18n.t('settings:controllers.remote.copy')}
                 </button>
-                <button
-                  className="open-btn"
-                  onClick={openInBrowser}
-                  title={i18n.t('settings:controllers.remote.testInBrowser')}
-                >
-                  {i18n.t('settings:controllers.remote.open')}
-                </button>
+                {!isAndroid && (
+                  <button
+                    className="open-btn"
+                    onClick={openInBrowser}
+                    title={i18n.t('settings:controllers.remote.testInBrowser')}
+                  >
+                    {i18n.t('settings:controllers.remote.open')}
+                  </button>
+                )}
               </div>
 
               {remoteStatus.all_urls && remoteStatus.all_urls.length > 1 && (
@@ -856,74 +861,78 @@ export function ControllersTab() {
         </div>
       </div>
 
-      {/* Keyboard as Controller — bind keyboard keys to pretend to be controller buttons */}
-      <div className="settings-section">
-        <div className="section-header">
-          <h3>{i18n.t('settings:controllers.keyboard.title')}</h3>
-          <button className="reset-btn" onClick={resetKeyboardControllerMappings}>
-            {i18n.t('settings:controllers.keyboard.reset')}
-          </button>
-        </div>
-        <p className="section-description">{i18n.t('settings:controllers.keyboard.description')}</p>
+      {!isAndroid && (
+        <>
+          {/* Keyboard as Controller — bind keyboard keys to pretend to be controller buttons */}
+          <div className="settings-section">
+            <div className="section-header">
+              <h3>{i18n.t('settings:controllers.keyboard.title')}</h3>
+              <button className="reset-btn" onClick={resetKeyboardControllerMappings}>
+                {i18n.t('settings:controllers.keyboard.reset')}
+              </button>
+            </div>
+            <p className="section-description">{i18n.t('settings:controllers.keyboard.description')}</p>
 
-        <label className="kb-controller-toggle">
-          <input
-            type="checkbox"
-            checked={keyboardControllerEnabled}
-            onChange={(e) => setKeyboardControllerEnabled(e.target.checked)}
-          />
-          <span>{i18n.t('settings:controllers.keyboard.enableLabel')}</span>
-        </label>
-        <p className="section-description" style={{ marginTop: 6 }}>
-          {i18n.t('settings:controllers.keyboard.enableHint')}
-        </p>
+            <label className="kb-controller-toggle">
+              <input
+                type="checkbox"
+                checked={keyboardControllerEnabled}
+                onChange={(e) => setKeyboardControllerEnabled(e.target.checked)}
+              />
+              <span>{i18n.t('settings:controllers.keyboard.enableLabel')}</span>
+            </label>
+            <p className="section-description" style={{ marginTop: 6 }}>
+              {i18n.t('settings:controllers.keyboard.enableHint')}
+            </p>
 
-        <div className="mapping-grid" style={{ marginTop: 14 }}>
-          {BUTTON_CONFIG.map((btn) => {
-            const boundKey = Object.keys(keyboardControllerMappings).find(
-              (key) => keyboardControllerMappings[key] === btn.id
-            );
-            const isCapturing = capturingButton === btn.id;
-            return (
-              <div key={`kb-${btn.id}`} className="mapping-card">
-                <div className="mapping-label-box">
-                  <span className="mapping-group">
-                    {i18n.t(`settings:controllers.mapping.groups.${btn.group}`, {
-                      defaultValue: btn.group,
-                    })}
-                  </span>
-                  <span className="mapping-btn-name">
-                    {i18n.t(`settings:controllers.mapping.buttons.${btn.id}`, {
-                      defaultValue: btn.id,
-                    })}
-                  </span>
-                </div>
-                <div className="mapping-key-row">
-                  <button
-                    className={`mapping-key-btn${isCapturing ? ' capturing' : ''}${boundKey ? ' bound' : ''}`}
-                    onClick={() => setCapturingButton((prev) => (prev === btn.id ? null : btn.id))}
-                  >
-                    {isCapturing
-                      ? i18n.t('settings:controllers.keyboard.pressKey')
-                      : boundKey
-                      ? keyboardKeyLabel(boundKey)
-                      : i18n.t('settings:controllers.keyboard.unmapped')}
-                  </button>
-                  {boundKey && !isCapturing && (
-                    <button
-                      className="mapping-key-clear"
-                      title={i18n.t('settings:controllers.keyboard.unmap')}
-                      onClick={() => unmapKeyboardKey(btn.id)}
-                    >
-                      ✕
-                    </button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
+            <div className="mapping-grid" style={{ marginTop: 14 }}>
+              {BUTTON_CONFIG.map((btn) => {
+                const boundKey = Object.keys(keyboardControllerMappings).find(
+                  (key) => keyboardControllerMappings[key] === btn.id
+                );
+                const isCapturing = capturingButton === btn.id;
+                return (
+                  <div key={`kb-${btn.id}`} className="mapping-card">
+                    <div className="mapping-label-box">
+                      <span className="mapping-group">
+                        {i18n.t(`settings:controllers.mapping.groups.${btn.group}`, {
+                          defaultValue: btn.group,
+                        })}
+                      </span>
+                      <span className="mapping-btn-name">
+                        {i18n.t(`settings:controllers.mapping.buttons.${btn.id}`, {
+                          defaultValue: btn.id,
+                        })}
+                      </span>
+                    </div>
+                    <div className="mapping-key-row">
+                      <button
+                        className={`mapping-key-btn${isCapturing ? ' capturing' : ''}${boundKey ? ' bound' : ''}`}
+                        onClick={() => setCapturingButton((prev) => (prev === btn.id ? null : btn.id))}
+                      >
+                        {isCapturing
+                          ? i18n.t('settings:controllers.keyboard.pressKey')
+                          : boundKey
+                          ? keyboardKeyLabel(boundKey)
+                          : i18n.t('settings:controllers.keyboard.unmapped')}
+                      </button>
+                      {boundKey && !isCapturing && (
+                        <button
+                          className="mapping-key-clear"
+                          title={i18n.t('settings:controllers.keyboard.unmap')}
+                          onClick={() => unmapKeyboardKey(btn.id)}
+                        >
+                          ✕
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </>
+      )}
 
       {/* Generic Gamepad Calibration / Remap Modal */}
       <ControllerRemapModal

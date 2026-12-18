@@ -1,5 +1,10 @@
 import { useTranslation } from 'react-i18next';
-import { supportsJellyfinEmbed } from '../../utils/platform';
+import {
+  supportsDiscord,
+  supportsJellyfinEmbed,
+  supportsMpvTuning,
+  supportsShortcutEditor,
+} from '../../utils/platform';
 import './SettingsSidebar.css';
 
 export type SettingsTabId =
@@ -44,7 +49,7 @@ const SETTINGS_TABS: SettingsTab[] = [
   { id: 'strem', label: 'Strem' },
   { id: 'nuvio', label: 'Nuvio' },
   { id: 'jellyfin', label: 'Jellyfin (Beta)', hidden: !supportsJellyfinEmbed },
-  { id: 'discord', label: 'Discord Rich Presence' },
+  { id: 'discord', label: 'Discord Rich Presence', hidden: !supportsDiscord },
   { id: 'theme', label: 'Theme' },
   { id: 'ui', label: 'UI' },
   { id: 'optimization', label: 'Optimization' },
@@ -52,11 +57,12 @@ const SETTINGS_TABS: SettingsTab[] = [
   { id: 'startup', label: 'Startup' },
   { id: 'scrobbling', label: 'Trakt' },
   { id: 'simkl', label: 'Simkl' },
-  { id: 'cache', label: 'Cache' },
+  // Its only setting is the mpv timeshift cache.
+  { id: 'cache', label: 'Cache', hidden: !supportsMpvTuning },
   { id: 'security', label: 'Security' },
   { id: 'proxy', label: 'Proxy' },
   { id: 'debug', label: 'Debug' },
-  { id: 'shortcuts', label: 'Shortcuts' },
+  { id: 'shortcuts', label: 'Shortcuts', hidden: !supportsShortcutEditor },
   { id: 'controllers', label: 'Controllers & Remote' },
   { id: 'export-import', label: 'Export / Import' },
   { id: 'about', label: 'About' },

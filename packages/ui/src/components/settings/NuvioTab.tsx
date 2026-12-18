@@ -15,6 +15,7 @@ import { openAddonConfigureUrl } from '../../services/stremio-addon';
 import type { InstalledAddon, BadgeSource, StreamAutoPlayMode, StreamAutoPlaySourceScope } from '../../types/stremio';
 import { parseBadgePayload, isLightColor, convertArgbToRgba } from '../../utils/streamBadges';
 import { formatTime } from '../../utils/dateTime';
+import { supportsMouseOnlyControls } from '../../utils/platform';
 
 const isAioMetadataAddon = (addon: InstalledAddon): boolean => {
   const addonId = (addon.manifest?.id || addon.id || '').toLowerCase();
@@ -2064,21 +2065,25 @@ border: '1px solid var(--accent-glow)',
         )}
       </div>
 
-      {/* Hover Details toggle for Nuvio */}
-      <div className="retry-setting-row" style={{ borderBottom: 'none', paddingLeft: '20px', paddingRight: '20px', marginTop: '24px' }}>
-        <div className="timeshift-toggle-info">
-          <span className="timeshift-toggle-label">{i18n.t('settings:strem.hoverDetails')}</span>
-          <span className="timeshift-toggle-sub">{i18n.t('settings:nuvio.hoverDetailsSub')}</span>
-        </div>
-        <label className="toggle-switch">
-          <input
-            type="checkbox"
-            checked={showNuvioHoverDetails}
-            onChange={(e) => onShowNuvioHoverDetailsChange(e.target.checked)}
-          />
-          <span className="toggle-slider" />
-        </label>
-      </div>
+      {supportsMouseOnlyControls && (
+        <>
+          {/* Hover Details toggle for Nuvio */}
+          <div className="retry-setting-row" style={{ borderBottom: 'none', paddingLeft: '20px', paddingRight: '20px', marginTop: '24px' }}>
+            <div className="timeshift-toggle-info">
+              <span className="timeshift-toggle-label">{i18n.t('settings:strem.hoverDetails')}</span>
+              <span className="timeshift-toggle-sub">{i18n.t('settings:nuvio.hoverDetailsSub')}</span>
+            </div>
+            <label className="toggle-switch">
+              <input
+                type="checkbox"
+                checked={showNuvioHoverDetails}
+                onChange={(e) => onShowNuvioHoverDetailsChange(e.target.checked)}
+              />
+              <span className="toggle-slider" />
+            </label>
+          </div>
+        </>
+      )}
 
       {/* Trakt Integration Section for Nuvio */}
       <div className="settings-section" style={{ borderTop: '1px solid var(--surface-border)', paddingTop: '24px', marginTop: '24px' }}>

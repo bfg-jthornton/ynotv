@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import i18n, { translateNativeError } from '../../i18n';
 import type { StremioStreamPickerMode, BadgeSource } from '../../types/stremio';
 import { parseBadgePayload, isLightColor, convertArgbToRgba } from '../../utils/streamBadges';
+import { supportsMouseOnlyControls } from '../../utils/platform';
 
 interface StremTabProps {
   stremioStreamPickerMode: StremioStreamPickerMode;
@@ -156,20 +157,22 @@ export function StremTab({
         </div>
       </div>
 
-      <div className="retry-setting-row" style={{ borderBottom: 'none', marginTop: '20px' }}>
-        <div className="timeshift-toggle-info">
-          <span className="timeshift-toggle-label">{i18n.t('settings:strem.hoverDetails')}</span>
-          <span className="timeshift-toggle-sub">{i18n.t('settings:strem.hoverDetailsSub')}</span>
+      {supportsMouseOnlyControls && (
+        <div className="retry-setting-row" style={{ borderBottom: 'none', marginTop: '20px' }}>
+          <div className="timeshift-toggle-info">
+            <span className="timeshift-toggle-label">{i18n.t('settings:strem.hoverDetails')}</span>
+            <span className="timeshift-toggle-sub">{i18n.t('settings:strem.hoverDetailsSub')}</span>
+          </div>
+          <label className="toggle-switch">
+            <input
+              type="checkbox"
+              checked={showHoverDetails}
+              onChange={(e) => onShowHoverDetailsChange(e.target.checked)}
+            />
+            <span className="toggle-slider" />
+          </label>
         </div>
-        <label className="toggle-switch">
-          <input
-            type="checkbox"
-            checked={showHoverDetails}
-            onChange={(e) => onShowHoverDetailsChange(e.target.checked)}
-          />
-          <span className="toggle-slider" />
-        </label>
-      </div>
+      )}
 
       {/* Cache Fetch Results section for Stremio */}
       <div style={{ borderTop: '1px solid var(--surface-border)', paddingTop: '20px', marginTop: '20px' }}>

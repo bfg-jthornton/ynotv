@@ -12,6 +12,7 @@ import { useMemo, useCallback, useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18n from '../../i18n';
 import { useSettingsStore } from '../../stores/settingsStore';
+import { supportsFolderAccess } from '../../utils/platform';
 import { useLiveQuery } from '../../hooks/useSqliteLiveQuery';
 import { db } from '../../db';
 import { useSidebarDragHotkey } from '../../stores/uiStore';
@@ -212,7 +213,8 @@ export function VerticalSidebar({
     const showVodAll = useSettingsStore((s) => s.showVodAll);
     const showVodFavorites = useSettingsStore((s) => s.showVodFavorites);
     const showVodPlaylists = useSettingsStore((s) => s.showVodPlaylists);
-    const showVodLocal = useSettingsStore((s) => s.showVodLocal);
+    // The Local library needs a folder picker, which the TV app doesn't have.
+    const showVodLocal = useSettingsStore((s) => s.showVodLocal) && supportsFolderAccess;
     const showVodRecent = useSettingsStore((s) => s.showVodRecent);
 
     // One-shot per session: collapse all source categories once the

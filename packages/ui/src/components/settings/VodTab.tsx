@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import i18n from '../../i18n';
 import './PlaybackTab.css';
+import { supportsMouseOnlyControls } from '../../utils/platform';
 
 interface VodTabProps {
   vodAutoPlayNextEpisode: boolean;
@@ -90,43 +91,47 @@ export function VodTab({
             </label>
           </div>
 
-          <div className="timeshift-toggle-row" style={{ marginTop: '12px' }}>
-            <div className="timeshift-toggle-info">
-              <span className="timeshift-toggle-label">{i18n.t('settings:playback.scrollwheelSeek')}</span>
-              <span className="timeshift-toggle-sub">
-                {i18n.t('settings:playback.scrollwheelSeekSub')}
-              </span>
-            </div>
-            <label className="toggle-switch">
-              <input
-                type="checkbox"
-                checked={useScrollwheelSeek}
-                onChange={(e) => onUseScrollwheelSeekChange(e.target.checked)}
-              />
-              <span className="toggle-slider"></span>
-            </label>
-          </div>
+          {supportsMouseOnlyControls && (
+            <>
+              <div className="timeshift-toggle-row" style={{ marginTop: '12px' }}>
+                <div className="timeshift-toggle-info">
+                  <span className="timeshift-toggle-label">{i18n.t('settings:playback.scrollwheelSeek')}</span>
+                  <span className="timeshift-toggle-sub">
+                    {i18n.t('settings:playback.scrollwheelSeekSub')}
+                  </span>
+                </div>
+                <label className="toggle-switch">
+                  <input
+                    type="checkbox"
+                    checked={useScrollwheelSeek}
+                    onChange={(e) => onUseScrollwheelSeekChange(e.target.checked)}
+                  />
+                  <span className="toggle-slider"></span>
+                </label>
+              </div>
 
-          <div
-            className="timeshift-toggle-row"
-            style={{ marginTop: '12px', opacity: useScrollwheelSeek ? 1 : 0.5, transition: 'opacity 0.2s' }}
-          >
-            <div className="timeshift-toggle-info">
-              <span className="timeshift-toggle-label">{i18n.t('settings:playback.scrollwheelSeekInvert')}</span>
-              <span className="timeshift-toggle-sub">
-                {i18n.t('settings:playback.scrollwheelSeekInvertSub')}
-              </span>
-            </div>
-            <label className="toggle-switch">
-              <input
-                type="checkbox"
-                checked={useScrollwheelSeekInvert}
-                disabled={!useScrollwheelSeek}
-                onChange={(e) => onUseScrollwheelSeekInvertChange(e.target.checked)}
-              />
-              <span className="toggle-slider"></span>
-            </label>
-          </div>
+              <div
+                className="timeshift-toggle-row"
+                style={{ marginTop: '12px', opacity: useScrollwheelSeek ? 1 : 0.5, transition: 'opacity 0.2s' }}
+              >
+                <div className="timeshift-toggle-info">
+                  <span className="timeshift-toggle-label">{i18n.t('settings:playback.scrollwheelSeekInvert')}</span>
+                  <span className="timeshift-toggle-sub">
+                    {i18n.t('settings:playback.scrollwheelSeekInvertSub')}
+                  </span>
+                </div>
+                <label className="toggle-switch">
+                  <input
+                    type="checkbox"
+                    checked={useScrollwheelSeekInvert}
+                    disabled={!useScrollwheelSeek}
+                    onChange={(e) => onUseScrollwheelSeekInvertChange(e.target.checked)}
+                  />
+                  <span className="toggle-slider"></span>
+                </label>
+              </div>
+            </>
+          )}
         </div>
       </div>
     </div>

@@ -959,13 +959,29 @@ function handOffToEmbed(from: HTMLElement | null): boolean {
   return true;
 }
 
+/**
+ * The element the remote is on. Usually the focused element, but a button
+ * that disables itself while it works (Sync Channels) drops the browser's
+ * focus to <body> and keeps the highlight; that highlighted element is still
+ * where the viewer is, so OK and the arrows continue from it.
+ */
+function currentNavElement(): HTMLElement | null {
+  const active = document.activeElement as HTMLElement | null;
+  if (active && active !== document.body) return active;
+  const last = lastFocusedElement;
+  if (!last || !last.isConnected || !last.classList.contains('tv-focused') || !isElementVisible(last)) return null;
+  const modal = getActiveModal();
+  if (modal && !modal.contains(last)) return null;
+  return last;
+}
+
 export function moveSpatialFocus(dir: SpatialDir): boolean {
   // While Virtuoso is mounting the requested row, the old focused DOM node
   // can be recycled. Do not run lost-focus restoration against that stale
   // node: it rewinds the scroller back to the old row, causing the down/up
   // bounce seen at the virtualized boundary.
   if (pendingVirtualFocus) return true;
-  const current = (document.activeElement as HTMLElement | null) || lastFocusedElement;
+  const current = currentNavElement();
   const candidates = getFocusCandidates();
 
   if (!candidates.length) return false;
@@ -1473,8 +1489,11 @@ export function dispatchSpatialNav(action: SpatialDir | 'select' | 'back'): bool
   }
 
   if (action === 'select') {
-    const active = (document.activeElement as HTMLElement | null) || lastFocusedElement;
-    if (active && active !== document.body) {
+    const active = currentNavElement();
+    if (active) {
+      // Still busy (disabled): keep the highlight where it is.
+      if ((active as HTMLButtonElement).disabled) return true;
+      if (document.activeElement !== active) active.focus({ preventScroll: true });
       const rowCb = active.hasAttribute('data-tv-row') ? rowCheckbox.get(active) : undefined;
       if (rowCb && rowCb.isConnected) {
         rowCb.click();

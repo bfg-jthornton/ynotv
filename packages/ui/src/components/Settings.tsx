@@ -33,6 +33,7 @@ import type { ShortcutsMap, ThemeId, CustomThemeConfig, SavedProxyProfile } from
 import type { StremioStreamPickerMode, BadgeSource, StreamAutoPlayMode, StreamAutoPlaySourceScope } from '../types/stremio';
 import { DEFAULT_BADGE_SOURCES, mergeDefaultBadgeSources } from '../utils/streamBadges';
 import { pruneStaleGlobalEpgSources } from '../services/globalEpgSourcePrune';
+import { supportsDiscord, supportsJellyfinEmbed, supportsMpvTuning, supportsShortcutEditor } from '../utils/platform';
 import { useTranslation } from 'react-i18next';
 import i18n, { SUPPORTED_LOCALES } from '../i18n';
 import './Settings.css';
@@ -510,7 +511,7 @@ export function Settings({
   const [rememberLastChannels, setRememberLastChannels] = useState(false);
   const [reopenLastOnStartup, setReopenLastOnStartup] = useState(false);
   const [savedLayoutState, setSavedLayoutState] = useState<SavedLayoutState | null>(null);
-  const [startupView, setStartupView] = useState<'none' | 'guide' | 'movies' | 'series' | 'dvr' | 'sports' | 'calendar' | 'stremio' | 'nuvio'>(DEFAULT_STARTUP_VIEW);
+  const [startupView, setStartupView] = useState<'none' | 'guide' | 'movies' | 'series' | 'dvr' | 'sports' | 'calendar' | 'stremio' | 'nuvio' | 'last'>(DEFAULT_STARTUP_VIEW);
   const navHiddenTabs = useUIStore((s) => s.navHiddenTabs);
   const navHiddenTabsStore = useUIStore((s) => s.setNavHiddenTabs);
   const epgHiddenButtons = useUIStore((s) => s.epgHiddenButtons);
@@ -1007,7 +1008,7 @@ export function Settings({
         rememberLastChannels?: boolean;
         reopenLastOnStartup?: boolean;
         savedLayoutState?: SavedLayoutState;
-        startupView?: 'none' | 'guide' | 'movies' | 'series' | 'dvr' | 'sports' | 'calendar' | 'stremio' | 'nuvio';
+        startupView?: 'none' | 'guide' | 'movies' | 'series' | 'dvr' | 'sports' | 'calendar' | 'stremio' | 'nuvio' | 'last';
         mpvParams?: string;
         mpvHwdecEnabled?: boolean;
         timeshiftEnabled?: boolean;
@@ -2677,7 +2678,7 @@ export function Settings({
     }
   };
 
-  const handleStartupViewChange = async (value: 'none' | 'guide' | 'movies' | 'series' | 'dvr' | 'sports' | 'calendar' | 'stremio' | 'nuvio') => {
+  const handleStartupViewChange = async (value: 'none' | 'guide' | 'movies' | 'series' | 'dvr' | 'sports' | 'calendar' | 'stremio' | 'nuvio' | 'last') => {
     setStartupView(value);
     if (window.storage) {
       await window.storage.updateSettings({ startupView: value });
@@ -2841,6 +2842,7 @@ export function Settings({
           />
         );
       case 'discord':
+        if (!supportsDiscord) return null;
         return (
           <DiscordTab
             discordRichPresence={discordRichPresence}
@@ -2898,6 +2900,7 @@ export function Settings({
           />
         );
       case 'shortcuts':
+        if (!supportsShortcutEditor) return null;
         return (
           <ShortcutsTab
             shortcuts={shortcuts}
@@ -3062,6 +3065,7 @@ export function Settings({
           />
         );
       case 'cache':
+        if (!supportsMpvTuning) return null;
         return (
           <CacheTab
             timeshiftEnabled={timeshiftEnabled}
@@ -3242,7 +3246,7 @@ export function Settings({
       case 'simkl':
         return <SimklTab />;
       case 'jellyfin':
-        return <JellyfinTab />;
+        return supportsJellyfinEmbed ? <JellyfinTab /> : null;
       case 'controllers':
         return <ControllersTab />;
       default:

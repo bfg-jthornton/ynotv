@@ -1,5 +1,18 @@
 import type { SettingsTabId } from './SettingsSidebar';
 import type enJson from '../../i18n/locales/en.json';
+import {
+  isAndroid,
+  supportsDiscord,
+  supportsDvr,
+  supportsFolderAccess,
+  supportsJellyfinEmbed,
+  supportsMouseOnlyControls,
+  supportsMpvTuning,
+  supportsPopout,
+  supportsSelfUpdate,
+  supportsShortcutEditor,
+  supportsStreamMetadata,
+} from '../../utils/platform';
 
 type ScalarStringKeys<T> = { [K in keyof T]: T[K] extends string ? K : never }[keyof T];
 
@@ -349,10 +362,55 @@ const SETTINGS_SEARCH_INDEX: SettingsSearchResult[] = [
   { id: 'about-changelog', label: 'Changelog', tabId: 'about', tabLabel: 'About', section: 'Changelog' },
 ];
 
+// Tabs, sub-tabs and single entries this platform hides, so search never
+// offers a setting that isn't shown.
+const UNSUPPORTED_TABS = new Set<SettingsTabId>([
+  ...(supportsDiscord ? [] : ['discord' as const]),
+  ...(supportsShortcutEditor ? [] : ['shortcuts' as const]),
+  ...(supportsMpvTuning ? [] : ['cache' as const]),
+  ...(supportsJellyfinEmbed ? [] : ['jellyfin' as const]),
+]);
+
+const UNSUPPORTED_PLAYBACK_SUBTABS = new Set<string>([
+  ...(supportsMpvTuning ? [] : ['mpv']),
+  ...(supportsPopout ? [] : ['popout']),
+  ...(isAndroid ? ['cast'] : []),
+]);
+
+const UNSUPPORTED_IDS = new Set<string>([
+  ...(isAndroid
+    ? [
+        'minimize-to-tray',
+        'launch-on-windows-startup',
+        'launch-to-tray-on-startup',
+        'window-width',
+        'window-height',
+        'window-size',
+        'do-not-save-size',
+      ]
+    : []),
+  ...(supportsMpvTuning ? [] : ['opt-hw-accel']),
+  ...(supportsStreamMetadata ? [] : ['epg-metadata-badges']),
+  ...(supportsMouseOnlyControls ? [] : ['vod-scrollwheel-seek', 'vod-scrollwheel-seek-invert']),
+  ...(supportsDvr ? [] : ['nav-dvr']),
+  ...(supportsFolderAccess ? [] : ['show-vod-local']),
+  ...(supportsSelfUpdate ? [] : ['about-ytdlp', 'about-updates']),
+]);
+
+const inHiddenPlaybackSubTab = (item: SettingsSearchResult) =>
+  item.tabId === 'playback' && item.subTabId != null && UNSUPPORTED_PLAYBACK_SUBTABS.has(item.subTabId);
+
+const PLATFORM_SEARCH_INDEX: SettingsSearchResult[] = SETTINGS_SEARCH_INDEX.flatMap((item) => {
+  if (UNSUPPORTED_TABS.has(item.tabId) || UNSUPPORTED_IDS.has(item.id)) return [];
+  if (!inHiddenPlaybackSubTab(item)) return [item];
+  // The Playback tab entry points at the MPV sub-tab; keep it, landing on the tab's default.
+  return item.id === 'playback-tab' ? [{ ...item, subTabId: undefined }] : [];
+});
+
 export function searchSettings(query: string): SettingsSearchResult[] {
   if (!query.trim()) return [];
   const q = query.toLowerCase();
-  return SETTINGS_SEARCH_INDEX.filter(
+  return PLATFORM_SEARCH_INDEX.filter(
     (item) =>
       item.label.toLowerCase().includes(q) ||
       (item.description != null && item.description.toLowerCase().includes(q))

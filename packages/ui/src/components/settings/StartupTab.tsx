@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import type { LayoutMode } from '../../hooks/useMultiview';
 import { useTranslation } from 'react-i18next';
 import i18n from '../../i18n';
-import { supportsDvr } from '../../utils/platform';
+import { supportsDvr, supportsMultiview } from '../../utils/platform';
 
 export interface SavedLayoutState {
   layout: LayoutMode;
@@ -22,10 +22,10 @@ interface StartupTabProps {
   rememberLastChannels: boolean;
   reopenLastOnStartup: boolean;
   savedLayoutState: SavedLayoutState | null;
-  startupView: 'none' | 'guide' | 'movies' | 'series' | 'dvr' | 'sports' | 'calendar' | 'stremio' | 'nuvio';
+  startupView: 'none' | 'guide' | 'movies' | 'series' | 'dvr' | 'sports' | 'calendar' | 'stremio' | 'nuvio' | 'last';
   onRememberLastChannelsChange: (value: boolean) => void;
   onReopenLastOnStartupChange: (value: boolean) => void;
-  onStartupViewChange: (value: 'none' | 'guide' | 'movies' | 'series' | 'dvr' | 'sports' | 'calendar' | 'stremio' | 'nuvio') => void;
+  onStartupViewChange: (value: 'none' | 'guide' | 'movies' | 'series' | 'dvr' | 'sports' | 'calendar' | 'stremio' | 'nuvio' | 'last') => void;
 }
 
 export function StartupTab({
@@ -128,6 +128,7 @@ export function StartupTab({
               minWidth: '140px',
             }}
           >
+            <option value="last">{i18n.t('settings:startup.views.last')}</option>
             <option value="none">{i18n.t('settings:startup.views.none')}</option>
             <option value="guide">{i18n.t('settings:startup.views.guide')}</option>
             <option value="movies">{i18n.t('settings:startup.views.movies')}</option>
@@ -197,8 +198,8 @@ export function StartupTab({
           </div>
         </div>
 
-        {/* Info about current saved state */}
-        {localValue && savedLayoutState && (
+        {/* Info about current saved state (multiview layout and slots) */}
+        {supportsMultiview && localValue && savedLayoutState && (
           <div
             style={{
               marginTop: '1rem',
@@ -231,7 +232,8 @@ export function StartupTab({
           </div>
         )}
 
-        {/* Feature explanation */}
+        {/* Feature explanation (describes multiview layout rules) */}
+        {supportsMultiview && (
         <div
           style={{
             marginTop: '1.5rem',
@@ -251,6 +253,7 @@ export function StartupTab({
             </ul>
           </div>
         </div>
+        )}
       </div>
     </div>
   );

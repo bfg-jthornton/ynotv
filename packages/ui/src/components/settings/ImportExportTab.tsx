@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import i18n, { translateNativeError } from '../../i18n';
 import { exportAllData, importAllData } from '../../utils/exportImport';
 import { RecoveryScreen } from '../RecoveryScreen';
+import { supportsFolderAccess } from '../../utils/platform';
 import { getDbHealth, isDbUnhealthy, formatBytes, RECOVERY_SCREEN_ENABLED, type DbHealth } from '../../services/recovery';
 import {
     runAutoBackupNow,
@@ -292,6 +293,8 @@ export function ImportExportTab() {
                     </div>
                 )}
 
+                {/* Backup folder picker (desktop only: no folder picker on Android TV) */}
+                {supportsFolderAccess && (
                 <div style={{ marginTop: '1rem' }}>
                     <div style={{ marginBottom: '0.5rem', fontSize: '0.9rem', color: 'var(--text-primary)' }}>
                         {i18n.t('settings:exportImport.autoBackup.folderLabel')}
@@ -320,6 +323,7 @@ export function ImportExportTab() {
                         )}
                     </div>
                 </div>
+                )}
 
                 <div style={{ marginTop: '1rem', display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
                     <button
@@ -330,7 +334,7 @@ export function ImportExportTab() {
                     >
                         {autoBackupProcessing ? i18n.t('settings:exportImport.autoBackup.processing') : i18n.t('settings:exportImport.autoBackup.backupNow')}
                     </button>
-                    {backupFolder && (
+                    {supportsFolderAccess && backupFolder && (
                         <button
                             className="sync-btn"
                             onClick={() => void openBackupFolder()}

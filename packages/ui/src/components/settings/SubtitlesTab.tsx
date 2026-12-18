@@ -7,6 +7,7 @@ import { Bridge } from '../../services/tauri-bridge';
 import { useToastStore } from '../../stores/toastStore';
 import { DEFAULT_SUBTITLE_SETTINGS } from '../../stores/settingsStore';
 import { PLAYBACK_LANGUAGE_OPTIONS } from '../../utils/playbackLanguageOptions';
+import { supportsMpvTuning } from '../../utils/platform';
 import './PlaybackTab.css'; // Reuse existing tab styles
 
 export type SubtitlesSubTabId = 'subtitles' | 'audio';
@@ -117,6 +118,8 @@ export function SubtitlesTab({ initialSubTab, settings, onSettingsChange }: Subt
   }, [initialSubTab]);
 
   useEffect(() => {
+    // Output devices are an mpv property; ExoPlayer has no device list.
+    if (!supportsMpvTuning) return;
     const fetchDevices = async () => {
       try {
         const list = await Bridge.getProperty('audio-device-list');
@@ -519,22 +522,26 @@ export function SubtitlesTab({ initialSubTab, settings, onSettingsChange }: Subt
                 </div>
               </div>
 
-              {/* Override Embedded Styles */}
-              <div className="timeshift-toggle-row">
-                <div className="timeshift-toggle-info">
-                  <span className="timeshift-toggle-label">{i18n.t('settings:subtitles.overrideEmbedded')}</span>
-                  <span className="timeshift-toggle-sub">{i18n.t('settings:subtitles.overrideEmbeddedSub')}</span>
-                </div>
-                <select
-                  value={merged.subAssOverride || 'yes'}
-                  onChange={(e) => update({ subAssOverride: e.target.value as any })}
-                >
-                  <option value="yes">{i18n.t('settings:subtitles.yesApply')}</option>
-                  <option value="force">{i18n.t('settings:subtitles.forceAll')}</option>
-                  <option value="scale">{i18n.t('settings:subtitles.scaleOnly')}</option>
-                  <option value="no">{i18n.t('settings:subtitles.noKeep')}</option>
-                </select>
-              </div>
+              {supportsMpvTuning && (
+                <>
+                  {/* Override Embedded Styles */}
+                  <div className="timeshift-toggle-row">
+                    <div className="timeshift-toggle-info">
+                      <span className="timeshift-toggle-label">{i18n.t('settings:subtitles.overrideEmbedded')}</span>
+                      <span className="timeshift-toggle-sub">{i18n.t('settings:subtitles.overrideEmbeddedSub')}</span>
+                    </div>
+                    <select
+                      value={merged.subAssOverride || 'yes'}
+                      onChange={(e) => update({ subAssOverride: e.target.value as any })}
+                    >
+                      <option value="yes">{i18n.t('settings:subtitles.yesApply')}</option>
+                      <option value="force">{i18n.t('settings:subtitles.forceAll')}</option>
+                      <option value="scale">{i18n.t('settings:subtitles.scaleOnly')}</option>
+                      <option value="no">{i18n.t('settings:subtitles.noKeep')}</option>
+                    </select>
+                  </div>
+                </>
+              )}
 
               {/* Subtitle Color */}
               <div className="timeshift-toggle-row">
@@ -699,123 +706,131 @@ export function SubtitlesTab({ initialSubTab, settings, onSettingsChange }: Subt
         </>
       ) : (
         <>
-          {/* Audio Processing & EQ Section */}
-          <div className="settings-section">
-            <div className="section-header">
-              <h3>{i18n.t('settings:subtitles.audioProcessingTitle')}</h3>
-            </div>
-            <p className="section-description">
-              {i18n.t('settings:subtitles.audioProcessingSub')}
-            </p>
-
-            <div className="timeshift-settings">
-              {/* Normalize Loudness Toggle */}
-              <div className="timeshift-toggle-row">
-                <div className="timeshift-toggle-info">
-                  <span className="timeshift-toggle-label">{i18n.t('settings:subtitles.normalizeLoudness')}</span>
-                  <span className="timeshift-toggle-sub">{i18n.t('settings:subtitles.normalizeLoudnessSub')}</span>
+          {supportsMpvTuning && (
+            <>
+              {/* Audio Processing & EQ Section */}
+              <div className="settings-section">
+                <div className="section-header">
+                  <h3>{i18n.t('settings:subtitles.audioProcessingTitle')}</h3>
                 </div>
-                <label className="toggle-switch">
-                  <input
-                    type="checkbox"
-                    checked={merged.audioNormalize ?? false}
-                    onChange={(e) => handleAudioNormalizeChange(e.target.checked)}
-                  />
-                  <span className="toggle-slider"></span>
-                </label>
+                <p className="section-description">
+                  {i18n.t('settings:subtitles.audioProcessingSub')}
+                </p>
+
+                <div className="timeshift-settings">
+                  {/* Normalize Loudness Toggle */}
+                  <div className="timeshift-toggle-row">
+                    <div className="timeshift-toggle-info">
+                      <span className="timeshift-toggle-label">{i18n.t('settings:subtitles.normalizeLoudness')}</span>
+                      <span className="timeshift-toggle-sub">{i18n.t('settings:subtitles.normalizeLoudnessSub')}</span>
+                    </div>
+                    <label className="toggle-switch">
+                      <input
+                        type="checkbox"
+                        checked={merged.audioNormalize ?? false}
+                        onChange={(e) => handleAudioNormalizeChange(e.target.checked)}
+                      />
+                      <span className="toggle-slider"></span>
+                    </label>
+                  </div>
+
+                  {/* Mix surround sound down to stereo Toggle */}
+                  <div className="timeshift-toggle-row">
+                    <div className="timeshift-toggle-info">
+                      <span className="timeshift-toggle-label">{i18n.t('settings:subtitles.downmixStereo')}</span>
+                      <span className="timeshift-toggle-sub">{i18n.t('settings:subtitles.downmixStereoSub')}</span>
+                    </div>
+                    <label className="toggle-switch">
+                      <input
+                        type="checkbox"
+                        checked={merged.audioDownmixStereo ?? false}
+                        onChange={(e) => handleAudioDownmixChange(e.target.checked)}
+                      />
+                      <span className="toggle-slider"></span>
+                    </label>
+                  </div>
+
+                  {/* Audio Profile Selector */}
+                  <div className="timeshift-toggle-row" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: '10px' }}>
+                    <div className="timeshift-toggle-info" style={{ width: '100%' }}>
+                      <span className="timeshift-toggle-label">{i18n.t('settings:subtitles.audioProfile')}</span>
+                      <span className="timeshift-toggle-sub">{i18n.t('settings:subtitles.audioProfileSub')}</span>
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', width: '100%', marginTop: '4px' }}>
+                      {AUDIO_PROFILE_OPTIONS.map((profile) => {
+                        const active = (merged.audioProfile || 'off') === profile.id;
+                        return (
+                          <button
+                            key={profile.id}
+                            type="button"
+                            onClick={() => handleAudioProfileChange(profile.id)}
+                            style={{
+                              flex: '1 1 120px',
+                              minWidth: '110px',
+                              padding: '10px 14px',
+                              borderRadius: '8px',
+                              border: active
+                                ? '1px solid var(--accent-primary, #00d4ff)'
+                                : '1px solid var(--surface-border, rgba(255, 255, 255, 0.1))',
+                              backgroundColor: active
+                                ? 'var(--accent-muted, rgba(0, 212, 255, 0.15))'
+                                : 'var(--bg-tertiary, rgba(40, 40, 40, 0.6))',
+                              color: active ? 'var(--accent-primary, #00d4ff)' : 'var(--text-primary, #ffffff)',
+                              cursor: 'pointer',
+                              textAlign: 'left',
+                              transition: 'all 0.2s ease',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: '2px',
+                            }}
+                          >
+                            <span style={{ fontWeight: 600, fontSize: '0.85rem' }}>{i18n.t(profile.labelKey as any)}</span>
+                            <span style={{ fontSize: '0.72rem', opacity: 0.75, lineHeight: 1.2 }}>{i18n.t(profile.descKey as any)}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
               </div>
+            </>
+          )}
 
-              {/* Mix surround sound down to stereo Toggle */}
-              <div className="timeshift-toggle-row">
-                <div className="timeshift-toggle-info">
-                  <span className="timeshift-toggle-label">{i18n.t('settings:subtitles.downmixStereo')}</span>
-                  <span className="timeshift-toggle-sub">{i18n.t('settings:subtitles.downmixStereoSub')}</span>
+          {supportsMpvTuning && (
+            <>
+              {/* Volume Boost Section */}
+              <div className="settings-section" style={{ marginTop: '2rem' }}>
+                <div className="section-header">
+                  <h3>{i18n.t('settings:subtitles.volumeBoostTitle')}</h3>
                 </div>
-                <label className="toggle-switch">
-                  <input
-                    type="checkbox"
-                    checked={merged.audioDownmixStereo ?? false}
-                    onChange={(e) => handleAudioDownmixChange(e.target.checked)}
-                  />
-                  <span className="toggle-slider"></span>
-                </label>
-              </div>
+                <p className="section-description">
+                  {i18n.t('settings:subtitles.volumeBoostSub')}
+                </p>
 
-              {/* Audio Profile Selector */}
-              <div className="timeshift-toggle-row" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: '10px' }}>
-                <div className="timeshift-toggle-info" style={{ width: '100%' }}>
-                  <span className="timeshift-toggle-label">{i18n.t('settings:subtitles.audioProfile')}</span>
-                  <span className="timeshift-toggle-sub">{i18n.t('settings:subtitles.audioProfileSub')}</span>
-                </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', width: '100%', marginTop: '4px' }}>
-                  {AUDIO_PROFILE_OPTIONS.map((profile) => {
-                    const active = (merged.audioProfile || 'off') === profile.id;
-                    return (
-                      <button
-                        key={profile.id}
-                        type="button"
-                        onClick={() => handleAudioProfileChange(profile.id)}
-                        style={{
-                          flex: '1 1 120px',
-                          minWidth: '110px',
-                          padding: '10px 14px',
-                          borderRadius: '8px',
-                          border: active
-                            ? '1px solid var(--accent-primary, #00d4ff)'
-                            : '1px solid var(--surface-border, rgba(255, 255, 255, 0.1))',
-                          backgroundColor: active
-                            ? 'var(--accent-muted, rgba(0, 212, 255, 0.15))'
-                            : 'var(--bg-tertiary, rgba(40, 40, 40, 0.6))',
-                          color: active ? 'var(--accent-primary, #00d4ff)' : 'var(--text-primary, #ffffff)',
-                          cursor: 'pointer',
-                          textAlign: 'left',
-                          transition: 'all 0.2s ease',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '2px',
-                        }}
-                      >
-                        <span style={{ fontWeight: 600, fontSize: '0.85rem' }}>{i18n.t(profile.labelKey as any)}</span>
-                        <span style={{ fontSize: '0.72rem', opacity: 0.75, lineHeight: 1.2 }}>{i18n.t(profile.descKey as any)}</span>
-                      </button>
-                    );
-                  })}
+                <div className="timeshift-settings">
+                  <div className="timeshift-toggle-row">
+                    <div className="timeshift-toggle-info">
+                      <span className="timeshift-toggle-label">{i18n.t('settings:subtitles.maxVolumeBoost')}</span>
+                      <span className="timeshift-toggle-sub">{i18n.t('settings:subtitles.maxVolumeBoostSub')}</span>
+                    </div>
+                    <select
+                      value={merged.audioMaxVolume || 100}
+                      onChange={(e) => handleAudioMaxVolumeChange(Number(e.target.value))}
+                    >
+                      {MAX_VOLUME_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {i18n.t(opt.labelKey as any)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
               </div>
-            </div>
-          </div>
-
-          {/* Volume Boost Section */}
-          <div className="settings-section" style={{ marginTop: '2rem' }}>
-            <div className="section-header">
-              <h3>{i18n.t('settings:subtitles.volumeBoostTitle')}</h3>
-            </div>
-            <p className="section-description">
-              {i18n.t('settings:subtitles.volumeBoostSub')}
-            </p>
-
-            <div className="timeshift-settings">
-              <div className="timeshift-toggle-row">
-                <div className="timeshift-toggle-info">
-                  <span className="timeshift-toggle-label">{i18n.t('settings:subtitles.maxVolumeBoost')}</span>
-                  <span className="timeshift-toggle-sub">{i18n.t('settings:subtitles.maxVolumeBoostSub')}</span>
-                </div>
-                <select
-                  value={merged.audioMaxVolume || 100}
-                  onChange={(e) => handleAudioMaxVolumeChange(Number(e.target.value))}
-                >
-                  {MAX_VOLUME_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {i18n.t(opt.labelKey as any)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-          </div>
+            </>
+          )}
 
           {/* Default Audio Language */}
-          <div className="settings-section" style={{ marginTop: '2rem' }}>
+          <div className="settings-section" style={{ marginTop: supportsMpvTuning ? '2rem' : 0 }}>
             <div className="section-header">
               <h3>{i18n.t('settings:subtitles.audioLanguageSettings')}</h3>
             </div>
@@ -844,35 +859,39 @@ export function SubtitlesTab({ initialSubTab, settings, onSettingsChange }: Subt
             </div>
           </div>
 
-          {/* Audio Output Device */}
-          <div className="settings-section" style={{ marginTop: '2rem' }}>
-            <div className="section-header">
-              <h3>{i18n.t('settings:subtitles.audioOutputDevice')}</h3>
-            </div>
-            <p className="section-description">
-              {i18n.t('settings:subtitles.audioOutputDeviceSub')}
-            </p>
-
-            <div className="timeshift-settings">
-              <div className="timeshift-toggle-row">
-                <div className="timeshift-toggle-info">
-                  <span className="timeshift-toggle-label">{i18n.t('settings:subtitles.audioDevice')}</span>
-                  <span className="timeshift-toggle-sub">{i18n.t('settings:subtitles.audioDeviceSub')}</span>
+          {supportsMpvTuning && (
+            <>
+              {/* Audio Output Device */}
+              <div className="settings-section" style={{ marginTop: '2rem' }}>
+                <div className="section-header">
+                  <h3>{i18n.t('settings:subtitles.audioOutputDevice')}</h3>
                 </div>
-                <select
-                  value={merged.audioDevice || 'auto'}
-                  onChange={(e) => handleAudioDeviceChange(e.target.value)}
-                >
-                  <option value="auto">{i18n.t('settings:subtitles.defaultAutoselect')}</option>
-                  {devices.map((dev) => (
-                    <option key={dev.name} value={dev.name}>
-                      {dev.description || dev.name}
-                    </option>
-                  ))}
-                </select>
+                <p className="section-description">
+                  {i18n.t('settings:subtitles.audioOutputDeviceSub')}
+                </p>
+
+                <div className="timeshift-settings">
+                  <div className="timeshift-toggle-row">
+                    <div className="timeshift-toggle-info">
+                      <span className="timeshift-toggle-label">{i18n.t('settings:subtitles.audioDevice')}</span>
+                      <span className="timeshift-toggle-sub">{i18n.t('settings:subtitles.audioDeviceSub')}</span>
+                    </div>
+                    <select
+                      value={merged.audioDevice || 'auto'}
+                      onChange={(e) => handleAudioDeviceChange(e.target.value)}
+                    >
+                      <option value="auto">{i18n.t('settings:subtitles.defaultAutoselect')}</option>
+                      {devices.map((dev) => (
+                        <option key={dev.name} value={dev.name}>
+                          {dev.description || dev.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
               </div>
-            </div>
-          </div>
+            </>
+          )}
         </>
       )}
       </div>

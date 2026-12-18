@@ -5,6 +5,7 @@ import { ChannelsTab } from './ChannelsTab';
 import { LiveViewTab } from './LiveViewTab';
 import { WidgetsTab } from './WidgetsTab';
 import { LogosTab } from './LogosTab';
+import { supportsStreamMetadata } from '../../utils/platform';
 import './PlaybackTab.css'; // Reuse existing tab styles
 
 export type LiveTVSubTabId = 'epg' | 'logos' | 'font-size' | 'sort-order' | 'search' | 'live-view' | 'widgets' | 'favorites';
@@ -521,21 +522,25 @@ export function LiveTVTab({
                   </select>
                 </div>
 
-                {/* Resolution filter */}
-                <div className="timeshift-toggle-row">
-                  <div className="timeshift-toggle-info">
-                    <span className="timeshift-toggle-label">{i18n.t('settings:livetv.epgResolutionFilter')}</span>
-                    <span className="timeshift-toggle-sub">{i18n.t('settings:livetv.epgResolutionFilterSub')}</span>
-                  </div>
-                  <label className="toggle-switch">
-                    <input
-                      type="checkbox"
-                      checked={epgResolutionFilterEnabled}
-                      onChange={(e) => onEpgResolutionFilterEnabledChange(e.target.checked)}
-                    />
-                    <span className="toggle-slider" />
-                  </label>
-                </div>
+                {supportsStreamMetadata && (
+                  <>
+                    {/* Resolution filter */}
+                    <div className="timeshift-toggle-row">
+                      <div className="timeshift-toggle-info">
+                        <span className="timeshift-toggle-label">{i18n.t('settings:livetv.epgResolutionFilter')}</span>
+                        <span className="timeshift-toggle-sub">{i18n.t('settings:livetv.epgResolutionFilterSub')}</span>
+                      </div>
+                      <label className="toggle-switch">
+                        <input
+                          type="checkbox"
+                          checked={epgResolutionFilterEnabled}
+                          onChange={(e) => onEpgResolutionFilterEnabledChange(e.target.checked)}
+                        />
+                        <span className="toggle-slider" />
+                      </label>
+                    </div>
+                  </>
+                )}
 
                 {/* Show Date in EPG */}
                 <div className="timeshift-toggle-row">
@@ -622,157 +627,161 @@ export function LiveTVTab({
               </div>
             </div>
 
-            {/* Metadata Badges Settings */}
-            <div className="settings-section">
-              <div className="section-header">
-                <h3 style={{ color: 'var(--text-primary, #ffffff)', fontSize: '1rem', fontWeight: 600, textTransform: 'none', letterSpacing: 'normal' }}>
-                  {i18n.t('settings:livetv.metadataBadgesTitle')}
-                </h3>
-              </div>
-              <p className="section-description">
-                {i18n.t('settings:livetv.metadataBadgesDescription')}
-              </p>
+            {supportsStreamMetadata && (
+              <>
+                {/* Metadata Badges Settings */}
+                <div className="settings-section">
+                  <div className="section-header">
+                    <h3 style={{ color: 'var(--text-primary, #ffffff)', fontSize: '1rem', fontWeight: 600, textTransform: 'none', letterSpacing: 'normal' }}>
+                      {i18n.t('settings:livetv.metadataBadgesTitle')}
+                    </h3>
+                  </div>
+                  <p className="section-description">
+                    {i18n.t('settings:livetv.metadataBadgesDescription')}
+                  </p>
 
-              <div style={{ marginTop: '16px', overflowX: 'auto' }}>
-                <table style={{
-                  width: '100%',
-                  borderCollapse: 'collapse',
-                  fontSize: '0.9rem',
-                  background: 'var(--bg-tertiary)',
-                  borderRadius: '8px',
-                  overflow: 'hidden'
-                }}>
-                  <thead>
-                    <tr style={{ background: 'var(--surface-color)', borderBottom: '1px solid var(--surface-border)' }}>
-                      <th style={{ padding: '12px 16px', textAlign: 'center', color: 'var(--text-secondary)', fontWeight: 600, fontSize: '0.85rem' }}>{i18n.t('settings:livetv.resolution')}</th>
-                      <th style={{ padding: '12px 16px', textAlign: 'center', color: 'var(--text-secondary)', fontWeight: 600, fontSize: '0.85rem' }}>{i18n.t('settings:livetv.fps')}</th>
-                      <th style={{ padding: '12px 16px', textAlign: 'center', color: 'var(--text-secondary)', fontWeight: 600, fontSize: '0.85rem' }}>{i18n.t('settings:livetv.sound')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      <td style={{ padding: '16px', textAlign: 'center', borderRight: '1px solid var(--surface-border)' }}>
-                        <label className="toggle-switch" style={{ margin: '0 auto' }}>
-                          <input
-                            type="checkbox"
-                            checked={epgMetadataBadgeResolution}
-                            onChange={(e) => onEpgMetadataBadgeResolutionChange(e.target.checked)}
-                          />
-                          <span className="toggle-slider" />
-                        </label>
-                      </td>
-                      <td style={{ padding: '16px', textAlign: 'center', borderRight: '1px solid var(--surface-border)' }}>
-                        <label className="toggle-switch" style={{ margin: '0 auto' }}>
-                          <input
-                            type="checkbox"
-                            checked={epgMetadataBadgeFps}
-                            onChange={(e) => onEpgMetadataBadgeFpsChange(e.target.checked)}
-                          />
-                          <span className="toggle-slider" />
-                        </label>
-                      </td>
-                      <td style={{ padding: '16px', textAlign: 'center', borderRight: '1px solid var(--surface-border)' }}>
-                        <label className="toggle-switch" style={{ margin: '0 auto' }}>
-                          <input
-                            type="checkbox"
-                            checked={epgMetadataBadgeSound}
-                            onChange={(e) => onEpgMetadataBadgeSoundChange(e.target.checked)}
-                          />
-                          <span className="toggle-slider" />
-                        </label>
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-
-              <div className="timeshift-toggle-row" style={{ marginTop: '12px' }}>
-                <div className="timeshift-toggle-info">
-                  <span className="timeshift-toggle-label">{i18n.t('settings:livetv.fhdLabels')}</span>
-                  <span className="timeshift-toggle-sub">{i18n.t('settings:livetv.fhdLabelsSub')}</span>
-                </div>
-                <label className="toggle-switch">
-                  <input
-                    type="checkbox"
-                    checked={epgMetadataBadgeFhdLabels}
-                    onChange={(e) => onEpgMetadataBadgeFhdLabelsChange(e.target.checked)}
-                  />
-                  <span className="toggle-slider" />
-                </label>
-              </div>
-
-              <div className="timeshift-toggle-row" style={{ marginTop: '12px' }}>
-                <div className="timeshift-toggle-info">
-                  <span className="timeshift-toggle-label">{i18n.t('settings:livetv.fpsSuffix')}</span>
-                  <span className="timeshift-toggle-sub">{i18n.t('settings:livetv.fpsSuffixSub')}</span>
-                </div>
-                <label className="toggle-switch">
-                  <input
-                    type="checkbox"
-                    checked={epgMetadataBadgeFpsSuffix}
-                    onChange={(e) => onEpgMetadataBadgeFpsSuffixChange(e.target.checked)}
-                  />
-                  <span className="toggle-slider" />
-                </label>
-              </div>
-
-              {/* Average Bitrate - per-location toggles */}
-              <div style={{ marginTop: '24px' }}>
-                <div className="section-header">
-                  <h4 style={{ color: 'var(--text-primary, #ffffff)', fontSize: '0.95rem', fontWeight: 600, textTransform: 'none', letterSpacing: 'normal', margin: 0 }}>
-                    {i18n.t('settings:livetv.avgBitrate', 'Avg Bitrate')}
-                  </h4>
-                </div>
-                <p className="section-description" style={{ marginTop: '4px' }}>
-                  {i18n.t('settings:livetv.avgBitrateDescription', 'Choose where the average video and audio bitrate badges are shown.')}
-                </p>
-
-                <div style={{ marginTop: '12px', overflowX: 'auto' }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.9rem', background: 'var(--bg-tertiary)', borderRadius: '8px', overflow: 'hidden' }}>
-                    <thead>
-                      <tr style={{ background: 'var(--surface-color)', borderBottom: '1px solid var(--surface-border)' }}>
-                        <th style={{ padding: '12px 16px', textAlign: 'left', color: 'var(--text-secondary)', fontWeight: 600, fontSize: '0.85rem' }}>{i18n.t('settings:livetv.avgBitrateLocation', 'Location')}</th>
-                        <th style={{ padding: '12px 16px', textAlign: 'center', color: 'var(--text-secondary)', fontWeight: 600, fontSize: '0.85rem' }}>{i18n.t('settings:livetv.avgVideoBitrate', 'Avg Video Bitrate')}</th>
-                        <th style={{ padding: '12px 16px', textAlign: 'center', color: 'var(--text-secondary)', fontWeight: 600, fontSize: '0.85rem' }}>{i18n.t('settings:livetv.avgAudioBitrate', 'Avg Audio Bitrate')}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {([
-                        { key: 'epg', label: i18n.t('settings:livetv.avgBitrateLocationEpg', 'EPG'), video: epgMetadataBadgeBitrate, onVideo: onEpgMetadataBadgeBitrateChange, audio: epgMetadataBadgeAudioBitrate, onAudio: onEpgMetadataBadgeAudioBitrateChange },
-                        { key: 'overlay', label: i18n.t('settings:livetv.avgBitrateLocationOverlay', 'Channel Info Overlay'), video: epgMetadataBadgeBitrateOverlay, onVideo: onEpgMetadataBadgeBitrateOverlayChange, audio: epgMetadataBadgeAudioBitrateOverlay, onAudio: onEpgMetadataBadgeAudioBitrateOverlayChange },
-                        { key: 'search', label: i18n.t('settings:livetv.avgBitrateLocationSearch', 'Search Results'), video: epgMetadataBadgeBitrateSearch, onVideo: onEpgMetadataBadgeBitrateSearchChange, audio: epgMetadataBadgeAudioBitrateSearch, onAudio: onEpgMetadataBadgeAudioBitrateSearchChange },
-                        { key: 'failover', label: i18n.t('settings:livetv.avgBitrateLocationFailover', 'Failover'), video: epgMetadataBadgeBitrateFailover, onVideo: onEpgMetadataBadgeBitrateFailoverChange, audio: epgMetadataBadgeAudioBitrateFailover, onAudio: onEpgMetadataBadgeAudioBitrateFailoverChange },
-                        { key: 'sports', label: i18n.t('settings:livetv.avgBitrateLocationSports', 'Sports Channel Linking'), video: epgMetadataBadgeBitrateSports, onVideo: onEpgMetadataBadgeBitrateSportsChange, audio: epgMetadataBadgeAudioBitrateSports, onAudio: onEpgMetadataBadgeAudioBitrateSportsChange },
-                      ]).map((row) => (
-                        <tr key={row.key}>
-                          <td style={{ padding: '12px 16px', textAlign: 'left', color: 'var(--text-primary)', fontWeight: 500, borderRight: '1px solid var(--surface-border)' }}>{row.label}</td>
+                  <div style={{ marginTop: '16px', overflowX: 'auto' }}>
+                    <table style={{
+                      width: '100%',
+                      borderCollapse: 'collapse',
+                      fontSize: '0.9rem',
+                      background: 'var(--bg-tertiary)',
+                      borderRadius: '8px',
+                      overflow: 'hidden'
+                    }}>
+                      <thead>
+                        <tr style={{ background: 'var(--surface-color)', borderBottom: '1px solid var(--surface-border)' }}>
+                          <th style={{ padding: '12px 16px', textAlign: 'center', color: 'var(--text-secondary)', fontWeight: 600, fontSize: '0.85rem' }}>{i18n.t('settings:livetv.resolution')}</th>
+                          <th style={{ padding: '12px 16px', textAlign: 'center', color: 'var(--text-secondary)', fontWeight: 600, fontSize: '0.85rem' }}>{i18n.t('settings:livetv.fps')}</th>
+                          <th style={{ padding: '12px 16px', textAlign: 'center', color: 'var(--text-secondary)', fontWeight: 600, fontSize: '0.85rem' }}>{i18n.t('settings:livetv.sound')}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr>
                           <td style={{ padding: '16px', textAlign: 'center', borderRight: '1px solid var(--surface-border)' }}>
                             <label className="toggle-switch" style={{ margin: '0 auto' }}>
                               <input
                                 type="checkbox"
-                                checked={row.video}
-                                onChange={(e) => row.onVideo(e.target.checked)}
+                                checked={epgMetadataBadgeResolution}
+                                onChange={(e) => onEpgMetadataBadgeResolutionChange(e.target.checked)}
                               />
                               <span className="toggle-slider" />
                             </label>
                           </td>
-                          <td style={{ padding: '16px', textAlign: 'center' }}>
+                          <td style={{ padding: '16px', textAlign: 'center', borderRight: '1px solid var(--surface-border)' }}>
                             <label className="toggle-switch" style={{ margin: '0 auto' }}>
                               <input
                                 type="checkbox"
-                                checked={row.audio}
-                                onChange={(e) => row.onAudio(e.target.checked)}
+                                checked={epgMetadataBadgeFps}
+                                onChange={(e) => onEpgMetadataBadgeFpsChange(e.target.checked)}
+                              />
+                              <span className="toggle-slider" />
+                            </label>
+                          </td>
+                          <td style={{ padding: '16px', textAlign: 'center', borderRight: '1px solid var(--surface-border)' }}>
+                            <label className="toggle-switch" style={{ margin: '0 auto' }}>
+                              <input
+                                type="checkbox"
+                                checked={epgMetadataBadgeSound}
+                                onChange={(e) => onEpgMetadataBadgeSoundChange(e.target.checked)}
                               />
                               <span className="toggle-slider" />
                             </label>
                           </td>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div className="timeshift-toggle-row" style={{ marginTop: '12px' }}>
+                    <div className="timeshift-toggle-info">
+                      <span className="timeshift-toggle-label">{i18n.t('settings:livetv.fhdLabels')}</span>
+                      <span className="timeshift-toggle-sub">{i18n.t('settings:livetv.fhdLabelsSub')}</span>
+                    </div>
+                    <label className="toggle-switch">
+                      <input
+                        type="checkbox"
+                        checked={epgMetadataBadgeFhdLabels}
+                        onChange={(e) => onEpgMetadataBadgeFhdLabelsChange(e.target.checked)}
+                      />
+                      <span className="toggle-slider" />
+                    </label>
+                  </div>
+
+                  <div className="timeshift-toggle-row" style={{ marginTop: '12px' }}>
+                    <div className="timeshift-toggle-info">
+                      <span className="timeshift-toggle-label">{i18n.t('settings:livetv.fpsSuffix')}</span>
+                      <span className="timeshift-toggle-sub">{i18n.t('settings:livetv.fpsSuffixSub')}</span>
+                    </div>
+                    <label className="toggle-switch">
+                      <input
+                        type="checkbox"
+                        checked={epgMetadataBadgeFpsSuffix}
+                        onChange={(e) => onEpgMetadataBadgeFpsSuffixChange(e.target.checked)}
+                      />
+                      <span className="toggle-slider" />
+                    </label>
+                  </div>
+
+                  {/* Average Bitrate - per-location toggles */}
+                  <div style={{ marginTop: '24px' }}>
+                    <div className="section-header">
+                      <h4 style={{ color: 'var(--text-primary, #ffffff)', fontSize: '0.95rem', fontWeight: 600, textTransform: 'none', letterSpacing: 'normal', margin: 0 }}>
+                        {i18n.t('settings:livetv.avgBitrate', 'Avg Bitrate')}
+                      </h4>
+                    </div>
+                    <p className="section-description" style={{ marginTop: '4px' }}>
+                      {i18n.t('settings:livetv.avgBitrateDescription', 'Choose where the average video and audio bitrate badges are shown.')}
+                    </p>
+
+                    <div style={{ marginTop: '12px', overflowX: 'auto' }}>
+                      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.9rem', background: 'var(--bg-tertiary)', borderRadius: '8px', overflow: 'hidden' }}>
+                        <thead>
+                          <tr style={{ background: 'var(--surface-color)', borderBottom: '1px solid var(--surface-border)' }}>
+                            <th style={{ padding: '12px 16px', textAlign: 'left', color: 'var(--text-secondary)', fontWeight: 600, fontSize: '0.85rem' }}>{i18n.t('settings:livetv.avgBitrateLocation', 'Location')}</th>
+                            <th style={{ padding: '12px 16px', textAlign: 'center', color: 'var(--text-secondary)', fontWeight: 600, fontSize: '0.85rem' }}>{i18n.t('settings:livetv.avgVideoBitrate', 'Avg Video Bitrate')}</th>
+                            <th style={{ padding: '12px 16px', textAlign: 'center', color: 'var(--text-secondary)', fontWeight: 600, fontSize: '0.85rem' }}>{i18n.t('settings:livetv.avgAudioBitrate', 'Avg Audio Bitrate')}</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {([
+                            { key: 'epg', label: i18n.t('settings:livetv.avgBitrateLocationEpg', 'EPG'), video: epgMetadataBadgeBitrate, onVideo: onEpgMetadataBadgeBitrateChange, audio: epgMetadataBadgeAudioBitrate, onAudio: onEpgMetadataBadgeAudioBitrateChange },
+                            { key: 'overlay', label: i18n.t('settings:livetv.avgBitrateLocationOverlay', 'Channel Info Overlay'), video: epgMetadataBadgeBitrateOverlay, onVideo: onEpgMetadataBadgeBitrateOverlayChange, audio: epgMetadataBadgeAudioBitrateOverlay, onAudio: onEpgMetadataBadgeAudioBitrateOverlayChange },
+                            { key: 'search', label: i18n.t('settings:livetv.avgBitrateLocationSearch', 'Search Results'), video: epgMetadataBadgeBitrateSearch, onVideo: onEpgMetadataBadgeBitrateSearchChange, audio: epgMetadataBadgeAudioBitrateSearch, onAudio: onEpgMetadataBadgeAudioBitrateSearchChange },
+                            { key: 'failover', label: i18n.t('settings:livetv.avgBitrateLocationFailover', 'Failover'), video: epgMetadataBadgeBitrateFailover, onVideo: onEpgMetadataBadgeBitrateFailoverChange, audio: epgMetadataBadgeAudioBitrateFailover, onAudio: onEpgMetadataBadgeAudioBitrateFailoverChange },
+                            { key: 'sports', label: i18n.t('settings:livetv.avgBitrateLocationSports', 'Sports Channel Linking'), video: epgMetadataBadgeBitrateSports, onVideo: onEpgMetadataBadgeBitrateSportsChange, audio: epgMetadataBadgeAudioBitrateSports, onAudio: onEpgMetadataBadgeAudioBitrateSportsChange },
+                          ]).map((row) => (
+                            <tr key={row.key}>
+                              <td style={{ padding: '12px 16px', textAlign: 'left', color: 'var(--text-primary)', fontWeight: 500, borderRight: '1px solid var(--surface-border)' }}>{row.label}</td>
+                              <td style={{ padding: '16px', textAlign: 'center', borderRight: '1px solid var(--surface-border)' }}>
+                                <label className="toggle-switch" style={{ margin: '0 auto' }}>
+                                  <input
+                                    type="checkbox"
+                                    checked={row.video}
+                                    onChange={(e) => row.onVideo(e.target.checked)}
+                                  />
+                                  <span className="toggle-slider" />
+                                </label>
+                              </td>
+                              <td style={{ padding: '16px', textAlign: 'center' }}>
+                                <label className="toggle-switch" style={{ margin: '0 auto' }}>
+                                  <input
+                                    type="checkbox"
+                                    checked={row.audio}
+                                    onChange={(e) => row.onAudio(e.target.checked)}
+                                  />
+                                  <span className="toggle-slider" />
+                                </label>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
                 </div>
-              </div>
-            </div>
+              </>
+            )}
 
             {/* Bold Typography Settings - hidden for v3 design */}
             {modernUiEnabled !== 'v3' && <div className="settings-section">

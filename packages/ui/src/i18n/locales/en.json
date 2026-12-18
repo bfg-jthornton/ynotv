@@ -677,6 +677,7 @@
         "bigbottom": "Big Top + Bottom Bar"
       },
       "views": {
+        "last": "Last opened section",
         "none": "None (Default View)",
         "guide": "TV Guide (EPG)",
         "movies": "Movies",

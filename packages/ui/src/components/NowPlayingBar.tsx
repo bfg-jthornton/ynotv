@@ -22,7 +22,7 @@ import { hasJellyfinQueue, resolveJellyfinQueuePosition, jellyfinQueueItemLabel 
 import { getLocalEpisodeList } from '../services/local-library/local-library';
 import { TeamChannelOverlay } from './sports/TeamChannelOverlay';
 import { FailoverChannelOverlay } from './FailoverChannelOverlay';
-import { supportsDvr } from '../utils/platform';
+import { isAndroid, supportsDvr, supportsMpvTuning } from '../utils/platform';
 import './NowPlayingBar.css';
 
 interface NowPlayingBarProps {
@@ -1057,7 +1057,7 @@ export function NowPlayingBar({
                   </button>
                 )}
 
-                {onToggleStats && (
+                {supportsMpvTuning && onToggleStats && (
                   <button
                     className="npb-clean-btn"
                     onClick={onToggleStats}
@@ -1085,7 +1085,7 @@ export function NowPlayingBar({
                   </button>
                 )}
 
-                {onSetAspectRatio && (
+                {supportsMpvTuning && onSetAspectRatio && (
                   <div style={{ position: 'relative' }} ref={aspectMenuRef}>
                     <button
                       className="npb-clean-btn"
@@ -1174,7 +1174,7 @@ export function NowPlayingBar({
                   <SubtitleIcon />
                 </button>
 
-                {showHdrQuickToggle && (
+                {supportsMpvTuning && showHdrQuickToggle && (
                   <button
                     className={`npb-clean-btn npb-hdr-btn ${hdrTonemapToSdr ? 'active' : ''}`}
                     onClick={handleToggleHdrTonemap}
@@ -1239,14 +1239,16 @@ export function NowPlayingBar({
                 )}
 
 
-                <button
-                  className="npb-clean-btn"
-                  onClick={onToggleFullscreen}
-                  disabled={!canControl}
-                  title={t('toggleFullscreen')}
-                >
-                  <FullscreenIcon />
-                </button>
+                {!isAndroid && (
+                  <button
+                    className="npb-clean-btn"
+                    onClick={onToggleFullscreen}
+                    disabled={!canControl}
+                    title={t('toggleFullscreen')}
+                  >
+                    <FullscreenIcon />
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -1584,7 +1586,7 @@ export function NowPlayingBar({
                 >
                   <SubtitleIcon />
                 </button>
-                {showHdrQuickToggle && (
+                {supportsMpvTuning && showHdrQuickToggle && (
                   <button
                     className={`npb-btn npb-hdr-btn ${hdrTonemapToSdr ? 'active' : ''}`}
                     onClick={handleToggleHdrTonemap}
@@ -1617,14 +1619,16 @@ export function NowPlayingBar({
                 >
                   <AudioIcon />
                 </button>
-                <button
-                  className="npb-btn"
-                  onClick={onToggleStats}
-                  disabled={!canControl}
-                  title={t('toggleStats')}
-                >
-                  <StatsIcon />
-                </button>
+                {supportsMpvTuning && (
+                  <button
+                    className="npb-btn"
+                    onClick={onToggleStats}
+                    disabled={!canControl}
+                    title={t('toggleStats')}
+                  >
+                    <StatsIcon />
+                  </button>
+                )}
                 {onToggleConnectionInfo && (
                   <button
                     className="npb-btn"
@@ -1680,7 +1684,7 @@ export function NowPlayingBar({
               </div>
 
               {/* Aspect Ratio controls */}
-              {onSetAspectRatio && (
+              {supportsMpvTuning && onSetAspectRatio && (
                 <div className="npb-controls npb-aspect-controls" ref={aspectMenuRef}>
                   <button
                     className="npb-btn"
@@ -1818,15 +1822,17 @@ export function NowPlayingBar({
                 </button>
               )}
 
-              {/* Fullscreen button */}
-              <button
-                className="npb-btn npb-fullscreen-btn"
-                onClick={onToggleFullscreen}
-                disabled={!canControl}
-                title={t('toggleFullscreen')}
-              >
-                <FullscreenIcon />
-              </button>
+              {/* Fullscreen button (the TV app is always full screen) */}
+              {!isAndroid && (
+                <button
+                  className="npb-btn npb-fullscreen-btn"
+                  onClick={onToggleFullscreen}
+                  disabled={!canControl}
+                  title={t('toggleFullscreen')}
+                >
+                  <FullscreenIcon />
+                </button>
+              )}
             </div>
           </>
         )}
@@ -1933,14 +1939,16 @@ export function NowPlayingBar({
             {showVolumePercent && <span className="npb-volume-value">{volume}</span>}
           </div>
 
-          {/* Fullscreen button - always available */}
-          <button
-            className="npb-btn npb-fullscreen-btn"
-            onClick={onToggleFullscreen}
-            title={t('toggleFullscreen')}
-          >
-            <FullscreenIcon />
-          </button>
+          {/* Fullscreen button - always available (except the TV app, always full screen) */}
+          {!isAndroid && (
+            <button
+              className="npb-btn npb-fullscreen-btn"
+              onClick={onToggleFullscreen}
+              title={t('toggleFullscreen')}
+            >
+              <FullscreenIcon />
+            </button>
+          )}
         </div>
       )}
 

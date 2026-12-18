@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18n from '../../i18n';
 import { useSettingsStore } from '../../stores/settingsStore';
+import { isAndroid, supportsDvr, supportsFolderAccess, supportsJellyfinEmbed } from '../../utils/platform';
 import './PlaybackTab.css'; // Reuse existing tab styles
 
 interface NavigationTabProps {
@@ -42,6 +43,14 @@ const NAV_ITEMS = [
   { id: 'calendar' },
   { id: 'cast' },
 ] as const;
+
+// Titlebar buttons this platform never shows, so their toggles would do nothing.
+const UNSUPPORTED_NAV_ITEMS = new Set<string>([
+  ...(supportsDvr ? [] : ['dvr']),
+  ...(supportsJellyfinEmbed ? [] : ['jellyfin']),
+  ...(isAndroid ? ['cast'] : []),
+]);
+const VISIBLE_NAV_ITEMS = NAV_ITEMS.filter((item) => !UNSUPPORTED_NAV_ITEMS.has(item.id));
 
 const EPG_BUTTONS = [
   { id: 'channel-search' },
@@ -206,7 +215,7 @@ export function NavigationTab({
               {i18n.t('settings:navigation.mainNavDescription')}
             </p>
 
-            {NAV_ITEMS.map((item) => (
+            {VISIBLE_NAV_ITEMS.map((item) => (
               <div
                 key={item.id}
                 style={{
@@ -368,7 +377,8 @@ export function NavigationTab({
                 </label>
               </div>
 
-              {/* Local Toggle */}
+              {/* Local Toggle (the Local library needs a folder picker) */}
+              {supportsFolderAccess && (
               <div className="timeshift-toggle-row" style={{ marginTop: '12px' }}>
                 <div className="timeshift-toggle-info">
                   <span className="timeshift-toggle-label">{i18n.t('settings:navigation.showVodLocal')}</span>
@@ -383,6 +393,7 @@ export function NavigationTab({
                   <span className="toggle-slider" />
                 </label>
               </div>
+              )}
 
               {/* Recent Toggle */}
               <div className="timeshift-toggle-row" style={{ marginTop: '12px' }}>

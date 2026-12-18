@@ -9,6 +9,7 @@ import { fetchMeta } from '../../services/stremio-addon';
 import { useStremioHover } from '../../contexts/StremioHoverContext';
 import type { StremioMetaPreview } from '../../types/stremio';
 import { LocalTab } from '../local/LocalTab';
+import { supportsFolderAccess } from '../../utils/platform';
 import './StremioLibrary.css';
 
 interface StremioLibraryProps {
@@ -289,12 +290,15 @@ export function StremioLibrary({ onItemClick }: StremioLibraryProps) {
             >
               History
             </button>
-            <button
-              className={`stremio-library-tab ${activeTab === 'local' ? 'active' : ''}`}
-              onClick={() => setActiveTab('local')}
-            >
-              {t('local', 'Local')}
-            </button>
+            {/* The Local library needs a folder picker (not on Android TV). */}
+            {supportsFolderAccess && (
+              <button
+                className={`stremio-library-tab ${activeTab === 'local' ? 'active' : ''}`}
+                onClick={() => setActiveTab('local')}
+              >
+                {t('local', 'Local')}
+              </button>
+            )}
           </div>
           {refreshing && <span className="stremio-library-refreshing"> Refreshing...</span>}
         </div>

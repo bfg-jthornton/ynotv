@@ -3,6 +3,7 @@ import { relaunch } from '@tauri-apps/plugin-process';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { useTranslation } from 'react-i18next';
 import i18n from '../../i18n';
+import { supportsMpvTuning } from '../../utils/platform';
 
 export function OptimizationTab() {
   useTranslation();
@@ -52,7 +53,8 @@ export function OptimizationTab() {
 
   return (
     <div className="settings-tab-content">
-      {/* Hardware Acceleration Section */}
+      {/* Hardware Acceleration Section (desktop webview GPU flag) */}
+      {supportsMpvTuning && (
       <div className="settings-section" style={{ paddingTop: '8px' }}>
         <div className="section-header">
           <h3>{i18n.t('settings:optimization.title')}</h3>
@@ -78,6 +80,7 @@ export function OptimizationTab() {
           </div>
         </div>
       </div>
+      )}
 
       {/* Theme Optimization Section */}
       <div className="settings-section" style={{ marginTop: '2rem' }}>

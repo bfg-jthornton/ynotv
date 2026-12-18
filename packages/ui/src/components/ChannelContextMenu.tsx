@@ -14,7 +14,7 @@ import { useToastStore } from '../stores/toastStore';
 import { useTranslation } from 'react-i18next';
 import i18n, { translateNativeError } from '../i18n';
 import './ProgramContextMenu.css'; // Reuse the same styles
-import { supportsDvr } from '../utils/platform';
+import { supportsDvr, supportsPopout } from '../utils/platform';
 
 type MenuView = 'main' | 'quick' | 'custom' | 'group' | 'failover';
 
@@ -1193,7 +1193,7 @@ export function ChannelContextMenu({
                 </>
             )}
             {/* Play in Popout */}
-            {onPlayInPopout && (
+            {supportsPopout && onPlayInPopout && (
                 <>
                     <div
                         className="context-menu-item"
@@ -1207,7 +1207,7 @@ export function ChannelContextMenu({
                     <div className="context-menu-separator" />
                 </>
             )}
-            {onPlayInExternal && (
+            {supportsPopout && onPlayInExternal && (
                 <>
                     <div
                         className="context-menu-item"

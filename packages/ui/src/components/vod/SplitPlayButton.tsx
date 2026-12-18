@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
+import { supportsPopout } from '../../utils/platform';
 import './SplitPlayButton.css';
 
 export type VodPlayerMode = 'embedded' | 'popout' | 'external';
@@ -25,7 +26,7 @@ export interface SplitPlayButtonProps {
 
 export function SplitPlayButton({
   onPlay,
-  currentMode = 'embedded',
+  currentMode: requestedMode = 'embedded',
   onSelectMode,
   label = 'Play',
   className = '',
@@ -33,6 +34,9 @@ export function SplitPlayButton({
   disabled = false,
   icon,
 }: SplitPlayButtonProps) {
+  // Without popout windows or external players (Android TV) the embedded
+  // player is the only mode, so this is a plain Play button.
+  const currentMode: VodPlayerMode = supportsPopout ? requestedMode : 'embedded';
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const { t } = useTranslation('player');
@@ -109,31 +113,37 @@ export function SplitPlayButton({
           )}
           <span className="split-play-btn__label">
             {label}
-            <span className="split-play-btn__mode-tag">· {modeLabels[currentMode]}</span>
+            {supportsPopout && (
+              <span className="split-play-btn__mode-tag">· {modeLabels[currentMode]}</span>
+            )}
           </span>
         </button>
 
-        {/* Vertical Separator Line */}
-        <div className="split-play-btn__divider" />
+        {supportsPopout && (
+          <>
+            {/* Vertical Separator Line */}
+            <div className="split-play-btn__divider" />
 
-        {/* Dropdown Toggle Button */}
-        <button
-          type="button"
-          className={`split-play-btn__toggle ${isOpen ? 'active' : ''}`}
-          onClick={handleToggleDropdown}
-          disabled={disabled}
-          aria-expanded={isOpen}
-          aria-haspopup="true"
-          title={t('choosePlayerMode', { mode: modeLabels[currentMode] })}
-        >
-          <svg viewBox="0 0 24 24" fill="currentColor" className="split-play-btn__chevron-icon">
-            <path d="M7 10l5 5 5-5z" />
-          </svg>
-        </button>
+            {/* Dropdown Toggle Button */}
+            <button
+              type="button"
+              className={`split-play-btn__toggle ${isOpen ? 'active' : ''}`}
+              onClick={handleToggleDropdown}
+              disabled={disabled}
+              aria-expanded={isOpen}
+              aria-haspopup="true"
+              title={t('choosePlayerMode', { mode: modeLabels[currentMode] })}
+            >
+              <svg viewBox="0 0 24 24" fill="currentColor" className="split-play-btn__chevron-icon">
+                <path d="M7 10l5 5 5-5z" />
+              </svg>
+            </button>
+          </>
+        )}
       </div>
 
       {/* Player Selection Dropdown Menu */}
-      {isOpen && (
+      {supportsPopout && isOpen && (
         <div className="split-play-btn__dropdown" role="menu">
           <div className="split-play-btn__menu-header">{t('playerOptions')}</div>
           
@@ -297,11 +307,16 @@ export function TrailerSplitButton({
   trailerSource,
   onSelectSource,
   hasBothSources = false,
-  playerMode,
+  playerMode: requestedPlayerMode,
   onSelectMode,
   onPlay,
   className = '',
 }: TrailerSplitButtonProps) {
+  // Without popout windows or external players (Android TV) trailers always
+  // play embedded: the playback section and mode tag are hidden, and the
+  // dropdown is only offered for choosing between two trailer sources.
+  const playerMode: VodPlayerMode = supportsPopout ? requestedPlayerMode : 'embedded';
+  const hasDropdown = supportsPopout || hasBothSources;
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const { t } = useTranslation('player');
@@ -358,7 +373,7 @@ export function TrailerSplitButton({
 
   // Label: "Trailer · TMDB · Embedded" (source tag only when both are available)
   const sourceTag = hasBothSources ? ` · ${sourceLabels[trailerSource]}` : '';
-  const modeTag = ` · ${modeLabels[playerMode]}`;
+  const modeTag = supportsPopout ? ` · ${modeLabels[playerMode]}` : '';
 
   return (
     <div
@@ -372,7 +387,11 @@ export function TrailerSplitButton({
           className="split-play-btn__main"
           onClick={handleMainClick}
           disabled={disabled}
-          title={t('playTrailer', { mode: hasBothSources ? `${sourceLabels[trailerSource]} · ${modeLabels[playerMode]}` : modeLabels[playerMode] })}
+          title={t('playTrailer', {
+            mode: !supportsPopout
+              ? (hasBothSources ? sourceLabels[trailerSource] : modeLabels[playerMode])
+              : hasBothSources ? `${sourceLabels[trailerSource]} · ${modeLabels[playerMode]}` : modeLabels[playerMode],
+          })}
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="split-play-btn__play-icon">
             <polygon points="23 7 16 12 23 17 23 7" />
@@ -386,26 +405,30 @@ export function TrailerSplitButton({
           </span>
         </button>
 
-        {/* Separator */}
-        <div className="split-play-btn__divider" />
+        {hasDropdown && (
+          <>
+            {/* Separator */}
+            <div className="split-play-btn__divider" />
 
-        {/* Dropdown toggle */}
-        <button
-          type="button"
-          className={`split-play-btn__toggle ${isOpen ? 'active' : ''}`}
-          onClick={handleToggle}
-          disabled={disabled}
-          aria-expanded={isOpen}
-          aria-haspopup="true"
-          title={t('trailerOptions')}
-        >
-          <svg viewBox="0 0 24 24" fill="currentColor" className="split-play-btn__chevron-icon">
-            <path d="M7 10l5 5 5-5z" />
-          </svg>
-        </button>
+            {/* Dropdown toggle */}
+            <button
+              type="button"
+              className={`split-play-btn__toggle ${isOpen ? 'active' : ''}`}
+              onClick={handleToggle}
+              disabled={disabled}
+              aria-expanded={isOpen}
+              aria-haspopup="true"
+              title={t('trailerOptions')}
+            >
+              <svg viewBox="0 0 24 24" fill="currentColor" className="split-play-btn__chevron-icon">
+                <path d="M7 10l5 5 5-5z" />
+              </svg>
+            </button>
+          </>
+        )}
       </div>
 
-      {isOpen && (
+      {hasDropdown && isOpen && (
         <div className="split-play-btn__dropdown trailer-split-btn__dropdown" role="menu">
 
           {/* SOURCE section — only when both trailers are available */}
@@ -427,11 +450,12 @@ export function TrailerSplitButton({
                   </button>
                 ))}
               </div>
-              <div className="trailer-split-btn__section-divider" />
+              {supportsPopout && <div className="trailer-split-btn__section-divider" />}
             </>
           )}
 
           {/* PLAYBACK section */}
+          {supportsPopout && (<>
           <div className="split-play-btn__menu-header">{t('playback')}</div>
           <div className="trailer-split-btn__radio-group">
             {(['embedded', 'popout', 'external'] as VodPlayerMode[]).map((mode) => {
@@ -475,6 +499,7 @@ export function TrailerSplitButton({
               );
             })}
           </div>
+          </>)}
         </div>
       )}
     </div>
@@ -524,6 +549,9 @@ export function SetPlayerDropdown({
     popout: t('popout'),
     external: t('external'),
   };
+
+  // Embedded is the only player without popout/external support (Android TV).
+  if (!supportsPopout) return null;
 
   return (
     <div ref={containerRef} className={`set-player-dropdown-container ${className}`}>

@@ -12,8 +12,19 @@ import { VodTab } from './VodTab';
 import { useToastStore } from '../../stores/toastStore';
 import { useSportsSettingsStore } from '../../stores/sportsSettingsStore';
 import { useSettingsStore } from '../../stores/settingsStore';
+import { isAndroid, supportsMpvTuning, supportsPopout } from '../../utils/platform';
 
 export type PlaybackSubTabId = 'mpv' | 'reconnect' | 'cast' | 'popout' | 'skipintro' | 'catchup' | 'vod';
+
+// MPV tuning, Cast and Popout do nothing on Android TV (ExoPlayer), so those
+// subtabs are hidden there and a request for one falls back to Reconnect.
+const isSubTabVisible = (id: PlaybackSubTabId): boolean => {
+  if (id === 'mpv') return supportsMpvTuning;
+  if (id === 'cast') return !isAndroid;
+  if (id === 'popout') return supportsPopout;
+  return true;
+};
+const DEFAULT_SUBTAB: PlaybackSubTabId = isSubTabVisible('mpv') ? 'mpv' : 'reconnect';
 
 interface PlaybackTabProps {
   initialSubTab?: PlaybackSubTabId;
@@ -170,11 +181,11 @@ export function PlaybackTab({
   onUseScrollwheelSeekInvertChange,
 }: PlaybackTabProps) {
   useTranslation();
-  const [activeSubTab, setActiveSubTab] = useState<PlaybackSubTabId>('mpv');
+  const [activeSubTab, setActiveSubTab] = useState<PlaybackSubTabId>(DEFAULT_SUBTAB);
 
   useEffect(() => {
     if (initialSubTab) {
-      setActiveSubTab(initialSubTab);
+      setActiveSubTab(isSubTabVisible(initialSubTab) ? initialSubTab : DEFAULT_SUBTAB);
     }
   }, [initialSubTab]);
 
@@ -323,30 +334,36 @@ export function PlaybackTab({
   return (
     <div className="playback-tab-content" style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       <div className="settings-tabs" style={{ padding: '0 20px', flexShrink: 0 }}>
-        <button
-          className={`settings-tab ${activeSubTab === 'mpv' ? 'active' : ''}`}
-          onClick={() => setActiveSubTab('mpv')}
-        >
-          {i18n.t('settings:playback.tabs.mpv')}
-        </button>
+        {supportsMpvTuning && (
+          <button
+            className={`settings-tab ${activeSubTab === 'mpv' ? 'active' : ''}`}
+            onClick={() => setActiveSubTab('mpv')}
+          >
+            {i18n.t('settings:playback.tabs.mpv')}
+          </button>
+        )}
         <button
           className={`settings-tab ${activeSubTab === 'reconnect' ? 'active' : ''}`}
           onClick={() => setActiveSubTab('reconnect')}
         >
           {i18n.t('settings:playback.tabs.reconnect')}
         </button>
-        <button
-          className={`settings-tab ${activeSubTab === 'cast' ? 'active' : ''}`}
-          onClick={() => setActiveSubTab('cast')}
-        >
-          {i18n.t('settings:playback.tabs.cast')}
-        </button>
-        <button
-          className={`settings-tab ${activeSubTab === 'popout' ? 'active' : ''}`}
-          onClick={() => setActiveSubTab('popout')}
-        >
-          {i18n.t('settings:playback.tabs.popout')}
-        </button>
+        {!isAndroid && (
+          <button
+            className={`settings-tab ${activeSubTab === 'cast' ? 'active' : ''}`}
+            onClick={() => setActiveSubTab('cast')}
+          >
+            {i18n.t('settings:playback.tabs.cast')}
+          </button>
+        )}
+        {supportsPopout && (
+          <button
+            className={`settings-tab ${activeSubTab === 'popout' ? 'active' : ''}`}
+            onClick={() => setActiveSubTab('popout')}
+          >
+            {i18n.t('settings:playback.tabs.popout')}
+          </button>
+        )}
         <button
           className={`settings-tab ${activeSubTab === 'skipintro' ? 'active' : ''}`}
           onClick={() => setActiveSubTab('skipintro')}
@@ -368,7 +385,7 @@ export function PlaybackTab({
       </div>
 
       <div className="settings-tab-content">
-        {activeSubTab === 'mpv' && (
+        {supportsMpvTuning && activeSubTab === 'mpv' && (
           <div className="settings-section">
               {/* Player Engine Selection (Dual Engine) */}
               <div style={{ marginBottom: '1.25rem', background: 'var(--card-bg, var(--surface-color))', padding: '14px 16px', borderRadius: '8px', border: '1px solid var(--border-color, var(--surface-border))' }}>
@@ -753,7 +770,7 @@ export function PlaybackTab({
           </div>
         )}
 
-        {activeSubTab === 'cast' && (
+        {!isAndroid && activeSubTab === 'cast' && (
           <div className="settings-section">
             <div className="playback-section" style={{ marginTop: 0 }}>
               <div className="timeshift-toggle-row">
@@ -806,7 +823,7 @@ export function PlaybackTab({
           </div>
         )}
 
-        {activeSubTab === 'popout' && (
+        {supportsPopout && activeSubTab === 'popout' && (
           <PopoutTab
             popoutStopMain={popoutStopMain}
             onPopoutStopMainChange={onPopoutStopMainChange}

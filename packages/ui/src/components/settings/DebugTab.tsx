@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18n from '../../i18n';
+import { supportsFolderAccess } from '../../utils/platform';
 import {
   formatBytes,
   getLocalStorageUsage,
@@ -176,6 +177,7 @@ export function DebugTab({
               wordBreak: 'break-all'
             }}>
               <span style={{ flex: 1 }}>{logPath}</span>
+              {supportsFolderAccess && (
               <button
                 onClick={handleOpenLogFolder}
                 className="sync-button"
@@ -187,6 +189,7 @@ export function DebugTab({
               >
                 {i18n.t('settings:debug.openFolder')}
               </button>
+              )}
             </div>
           </div>
         )}

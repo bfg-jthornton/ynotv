@@ -199,7 +199,7 @@ export interface AppSettings {
     epgShowDate?: boolean;
     rememberLastChannels?: boolean;
     savedLayoutState?: SavedLayoutState;
-    startupView?: 'none' | 'guide' | 'movies' | 'series' | 'dvr' | 'sports' | 'calendar' | 'stremio' | 'nuvio';
+    startupView?: 'none' | 'guide' | 'movies' | 'series' | 'dvr' | 'sports' | 'calendar' | 'stremio' | 'nuvio' | 'last';
     searchResultsOrder?: 'default' | 'alphabetical';
     // Advanced search settings
     advancedSearchScope?: 'channels' | 'epg' | 'both';

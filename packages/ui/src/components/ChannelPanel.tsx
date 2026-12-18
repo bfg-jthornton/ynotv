@@ -28,6 +28,7 @@ import { FailoverChannelOverlay } from './FailoverChannelOverlay';
 import type { StoredChannel, StoredProgram, WatchlistItem } from '../db';
 import { db } from '../db';
 import { matchesSearch } from '../utils/searchNormalization';
+import { supportsPopout } from '../utils/platform';
 import { decompressEpgDescription } from '../utils/compression';
 import { formatTime, formatDate } from '../utils/dateTime';
 import { pickCurrentProgram, EPG_WINDOW_BACK_MS, EPG_WINDOW_FWD_MS } from '../utils/epgTime';
@@ -3516,7 +3517,7 @@ export function ChannelPanel({
         {/* Embedded/popout/external mode + close, grouped at the right edge of
             the toolbar so they stay together even when the row wraps. */}
         <div className="guide-alt-toolbar-right">
-          {onTogglePopoutMode && renderPopoutToggle()}
+          {supportsPopout && onTogglePopoutMode && renderPopoutToggle()}
           <button
             className="guide-epg-shift-btn guide-alt-close"
             onClick={onClose}
@@ -4083,7 +4084,7 @@ export function ChannelPanel({
             )}
             {/* Popout/External mode toggle: cycles off → popout → external. In
                 3-column view this moves into the right-pane toolbar. */}
-            {!epgThreeColumn && onTogglePopoutMode && (
+            {supportsPopout && !epgThreeColumn && onTogglePopoutMode && (
               <button
                 className={`guide-nav-btn ${popoutMode !== 'off' ? 'active' : ''}`}
                 onClick={onTogglePopoutMode}

@@ -5,7 +5,7 @@ import { useSettingsStore } from '../../stores/settingsStore';
 import { useTranslation } from 'react-i18next';
 import i18n from '../../i18n';
 import './SourcesTab.css'; // Import shared tooltip styles
-import { isAndroid } from '../../utils/platform';
+import { isAndroid, supportsMouseOnlyControls } from '../../utils/platform';
 
 interface UITabProps {
   settings: {
@@ -395,7 +395,8 @@ export function UITab({ settings, onSettingsChange }: UITabProps) {
 
               </>)}
 
-              {/* Override Scrollbar Width */}
+              {/* Override Scrollbar Width (scrollbars are dragged with a mouse) */}
+              {supportsMouseOnlyControls && (<>
               <div className="timeshift-toggle-row">
                 <div className="timeshift-toggle-info">
                   <span className="timeshift-toggle-label" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -441,6 +442,7 @@ export function UITab({ settings, onSettingsChange }: UITabProps) {
                   </div>
                 </div>
               )}
+              </>)}
 
               {/* Autohide Overlay Timer */}
               <div className="timeshift-toggle-row">
@@ -466,7 +468,8 @@ export function UITab({ settings, onSettingsChange }: UITabProps) {
                 />
               </div>
 
-              {/* Overlay on Click Only */}
+              {/* Overlay on Click Only (mouse only; the remote has no hover) */}
+              {supportsMouseOnlyControls && (
               <div className="timeshift-toggle-row">
                 <div className="timeshift-toggle-info">
                   <span className="timeshift-toggle-label" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -488,6 +491,7 @@ export function UITab({ settings, onSettingsChange }: UITabProps) {
                   <span className="toggle-slider" />
                 </label>
               </div>
+              )}
 
               {/* Application UI Scale */}
               <div className="timeshift-toggle-row" style={{ alignItems: 'flex-start', gap: '1rem' }}>

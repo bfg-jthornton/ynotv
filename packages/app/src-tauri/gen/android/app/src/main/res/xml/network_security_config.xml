@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Older TVs (Android 7.0 on the Sony) predate Let's Encrypt's roots, so
+  posters from image.tmdb.org and images.metahub.space failed to load in the
+  WebView. The two ISRG roots are trusted alongside the system store.
+  Plain http stays allowed: many IPTV playlists and streams use it.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/isrg_root_x1" />
+            <certificates src="@raw/isrg_root_x2" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

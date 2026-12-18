@@ -155,6 +155,12 @@ export function HeroSection({
       className="hero"
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
+      // A highlighted Play button (remote or keyboard) also holds the slide:
+      // rotating would replace the button and lose the highlight.
+      onFocus={() => setIsHovered(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setIsHovered(false);
+      }}
     >
       <div className="hero__backdrop">
         {items.map((item, index) => (

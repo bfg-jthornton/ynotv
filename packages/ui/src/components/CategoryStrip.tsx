@@ -2824,7 +2824,7 @@ export const CategoryStrip = memo(function CategoryStrip({ selectedCategoryId, o
             </button>
             {onClose && (
               <button
-                className="guide-nav-btn"
+                className="guide-nav-btn guide-hide-sidebar-btn"
                 onClick={onClose}
                 title={t('hideSidebar')}
               >

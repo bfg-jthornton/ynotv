@@ -75,8 +75,14 @@ function onKeyDown(e: KeyboardEvent) {
   }
 
   if (e.key === 'Enter' && !typing) {
-    // One press of OK is one action, however long it is held.
+    // One press of OK is one action, however long it is held. A held remote
+    // repeats the key after about half a second: that is the hold itself.
     if (e.repeat) {
+      if (holdPending && !holdFired) {
+        clearTimeout(holdTimer);
+        holdFired = true;
+        holdActionFor(document.activeElement)?.();
+      }
       e.preventDefault();
       e.stopImmediatePropagation();
       return;

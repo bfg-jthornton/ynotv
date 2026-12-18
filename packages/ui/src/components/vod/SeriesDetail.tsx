@@ -29,6 +29,7 @@ import { SetPlayerDropdown, SplitPlayButton, TrailerSplitButton, type VodPlayerM
 import { AddToPlaylistModal } from './AddToPlaylistModal';
 import { VodMetadataEditModal } from './VodMetadataEditModal';
 import { SeriesDownloadModal } from './SeriesDownloadModal';
+import { supportsCopyLinks, supportsDownloads, supportsMetadataEditing } from '../../utils/platform';
 import { VodMediaInfoCard } from './VodMediaInfoCard';
 import { parseStreamMetadata } from '../../services/vod-media-info';
 import { useSourceNameMap } from '../../hooks/useChannels';
@@ -637,7 +638,7 @@ export function SeriesDetail({ series: seriesProp, onClose, onPlayEpisode, apiKe
             {i18n.t('vod:back')}
           </button>
 
-          <button
+          {supportsMetadataEditing && <button
             className="series-detail__fav-btn series-detail__edit-meta"
             onClick={() => setIsMetadataEditOpen(true)}
             title={i18n.t('vod:editMetadata')}
@@ -646,7 +647,7 @@ export function SeriesDetail({ series: seriesProp, onClose, onPlayEpisode, apiKe
               <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
             {i18n.t('vod:editMetadata')}
-          </button>
+          </button>}
         </header>
 
       {/* Content */}
@@ -804,7 +805,7 @@ export function SeriesDetail({ series: seriesProp, onClose, onPlayEpisode, apiKe
             </div>
 
             <div className="series-detail__season-actions">
-              {currentEpisodes.length > 0 && (
+              {supportsDownloads && currentEpisodes.length > 0 && (
                 <button
                   className={`series-detail__download-season-btn ${downloadingSeason ? 'downloading' : ''}`}
                   onClick={() => setDownloadModalMode('single_season')}
@@ -822,7 +823,7 @@ export function SeriesDetail({ series: seriesProp, onClose, onPlayEpisode, apiKe
                 </button>
               )}
 
-              {seasonNumbers.length > 1 && totalAllEpisodesCount > 0 && (
+              {supportsDownloads && seasonNumbers.length > 1 && totalAllEpisodesCount > 0 && (
                 <button
                   className={`series-detail__download-season-btn series-detail__download-all-btn ${downloadingAllSeasons ? 'downloading' : ''}`}
                   onClick={() => setDownloadModalMode('all_seasons')}
@@ -981,7 +982,7 @@ export function SeriesDetail({ series: seriesProp, onClose, onPlayEpisode, apiKe
                       </button>
 
                       {/* Copy URL button */}
-                      {episode.direct_url && (
+                      {supportsCopyLinks && episode.direct_url && (
                         <button
                           className={`series-detail__episode-card-copy ${copiedId === episode.id ? 'copied' : ''}`}
                           onClick={(e) => handleCopy(episode, e)}
@@ -1005,7 +1006,7 @@ export function SeriesDetail({ series: seriesProp, onClose, onPlayEpisode, apiKe
                       )}
 
                       {/* Download button */}
-                      {episode.direct_url && (
+                      {supportsDownloads && episode.direct_url && (
                         <button
                           className={`series-detail__episode-card-download ${downloadingId === episode.id ? 'downloading' : ''}`}
                           onClick={(e) => handleDownloadEpisode(episode, e)}

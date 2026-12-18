@@ -153,6 +153,18 @@ let lastFocusedElement: HTMLElement | null = null;
 // closes, the highlight returns to the control that opened it.
 const modalReturnStack: HTMLElement[] = [];
 
+/**
+ * After a popup or page closes: back to whatever opened it, or, when that was
+ * redrawn meanwhile (a poster in a scrolling grid), the remembered spot on the
+ * page, so the remote is never left with nothing selected.
+ */
+function restoreFocusAfterClose(): void {
+  if (restoreModalReturnFocus()) return;
+  const current = document.activeElement as HTMLElement | null;
+  if (current && current !== document.body && current.isConnected) return;
+  focusFirstInteractive();
+}
+
 function restoreModalReturnFocus(): boolean {
   while (modalReturnStack.length) {
     const el = modalReturnStack.pop()!;
@@ -358,7 +370,19 @@ function withCheckboxRows(root: HTMLElement, elements: HTMLElement[]): HTMLEleme
 
 // Controls the remote passes over on a TV: their action is reached another
 // way (holding OK on a channel stars it), so they are only clutter in the path.
-const TV_SKIP_SELECTOR = '.guide-channel-row .favorite-btn';
+// What a page opens on with the remote: Play on a movie, series or stream page.
+// (A series page has no Play: it opens on the first episode.)
+const TV_FIRST_SELECTOR = '.split-play-btn__main, .series-detail__episode-card';
+
+const TV_SKIP_SELECTOR = [
+  '.guide-channel-row .favorite-btn',
+  // Carousel dots and row arrows: moving through the cards scrolls the row.
+  '.hero__dot',
+  '.carousel__nav-btn',
+  // A title page's own Back button: the remote's Back does the same.
+  '.movie-detail__back',
+  '.series-detail__back',
+].join(', ');
 
 function getFocusCandidates(): HTMLElement[] {
   // If a modal or popup is open, trap spatial navigation within the modal
@@ -469,20 +493,24 @@ function scrollIntoViewTv(el: HTMLElement) {
       try {
         const scrollerRect = node.getBoundingClientRect();
         const elemRect = el.getBoundingClientRect();
+        // On a TV the highlight stays well inside the screen, with the next
+        // row or card showing, instead of hugging the edge.
+        const padY = isAndroid ? Math.max(edgePaddingY, Math.min(scrollerRect.height * 0.18, 140)) : edgePaddingY;
+        const padX = isAndroid ? Math.max(edgePaddingX, Math.min(scrollerRect.width * 0.08, 120)) : edgePaddingX;
 
         if (canScrollY) {
-          if (elemRect.bottom > scrollerRect.bottom - edgePaddingY) {
-            node.scrollTop += elemRect.bottom - scrollerRect.bottom + edgePaddingY;
-          } else if (elemRect.top < scrollerRect.top + edgePaddingY) {
-            node.scrollTop -= scrollerRect.top - elemRect.top + edgePaddingY;
+          if (elemRect.bottom > scrollerRect.bottom - padY) {
+            node.scrollTop += elemRect.bottom - scrollerRect.bottom + padY;
+          } else if (elemRect.top < scrollerRect.top + padY) {
+            node.scrollTop -= scrollerRect.top - elemRect.top + padY;
           }
         }
 
         if (canScrollX) {
-          if (elemRect.right > scrollerRect.right - edgePaddingX) {
-            node.scrollLeft += elemRect.right - scrollerRect.right + edgePaddingX;
-          } else if (elemRect.left < scrollerRect.left + edgePaddingX) {
-            node.scrollLeft -= scrollerRect.left - elemRect.left + edgePaddingX;
+          if (elemRect.right > scrollerRect.right - padX) {
+            node.scrollLeft += elemRect.right - scrollerRect.right + padX;
+          } else if (elemRect.left < scrollerRect.left + padX) {
+            node.scrollLeft -= scrollerRect.left - elemRect.left + padX;
           }
         }
       } finally {
@@ -1520,6 +1548,19 @@ export function moveSpatialFocus(dir: SpatialDir): boolean {
       bestElement = a.el;
     }
   }
+  // Entering a row of tabs from above or below lands on the selected tab,
+  // the way TV apps do, rather than whichever tab is nearest.
+  if (vertical && bestElement && !bestElement.classList.contains('active')) {
+    const row = bestElement.parentElement;
+    const selectedTab = allowed.find(
+      (a) =>
+        a.gap <= nearestRowGap + 24 &&
+        a.el.parentElement === row &&
+        a.el.classList.contains('active') &&
+        (a.el.getAttribute('role') === 'tab' || /tab|topbar-item|segmented/.test(String(a.el.className)))
+    );
+    if (selectedTab) bestElement = selectedTab.el;
+  }
 
   if (bestElement) {
     applyTvFocus(bestElement);
@@ -1686,7 +1727,12 @@ export function dispatchSpatialNav(action: SpatialDir | 'select' | 'back'): bool
             // Settings opens on its current section in the sidebar rather than
             // the first control in the header (the Language picker).
             const openSection = modal.querySelector<HTMLElement>('.settings-nav-item.active');
+            // A title's page opens on Play, the way TV apps do.
+            const play = isAndroid
+              ? Array.from(modal.querySelectorAll<HTMLElement>(TV_FIRST_SELECTOR)).find(isElementVisible) ?? null
+              : null;
             const first =
+              play ??
               (openSection && isElementVisible(openSection) ? openSection : null) ??
               Array.from(modal.querySelectorAll<HTMLElement>(INTERACTIVE_SELECTOR)).find(isElementVisible);
             if (first) {
@@ -1701,6 +1747,35 @@ export function dispatchSpatialNav(action: SpatialDir | 'select' | 'back'): bool
         }
       };
       setTimeout(() => retryModalFocus(4), 60);
+
+      // OK that opens a new page in place (a streaming service, a category)
+      // removes the item that was pressed; give the highlight to the new
+      // page's first item so the remote is never left with nothing selected.
+      if (isAndroid) {
+        // Pages fill in slowly on a TV: look for the new page's content a few
+        // times before settling for the sidebar.
+        const recover = (lastTry: boolean): boolean => {
+          const current = document.activeElement as HTMLElement | null;
+          if (current && current !== document.body && current.isConnected) return true;
+          if (getOpenModals().length > openModalsBeforeClick) return true; // handled above
+          if (restoreModalReturnFocus()) return true;
+          const candidates = getFocusCandidates();
+          const target =
+            candidates.find((c) => c.matches(TV_FIRST_SELECTOR)) ??
+            candidates.find((c) => !isRailOrChrome(c));
+          if (target) {
+            applyTvFocus(target);
+            return true;
+          }
+          return lastTry ? focusFirstInteractive() : false;
+        };
+        setTimeout(() => {
+          if (recover(false)) return;
+          setTimeout(() => {
+            if (!recover(false)) setTimeout(() => recover(true), 700);
+          }, 400);
+        }, 250);
+      }
 
       // OK on a popup's Close/Done/Cancel button removes the button with the
       // popup; put the highlight back on whatever opened it so the remote is
@@ -1732,9 +1807,10 @@ export function dispatchSpatialNav(action: SpatialDir | 'select' | 'back'): bool
       const modalClose = openModal.querySelector<HTMLElement>(
         '.modal-close, .modal-close-btn, [data-action="close"], .dialog-close, .movie-detail__back, .series-detail__back, .game-detail-close'
       );
-      if (modalClose && isElementVisible(modalClose)) {
+      // (On a TV the page's own Back button is hidden: the remote has one.)
+      if (modalClose && (isElementVisible(modalClose) || isAndroid)) {
         modalClose.click();
-        setTimeout(restoreModalReturnFocus, 120);
+        setTimeout(restoreFocusAfterClose, 120);
         return true;
       }
       // Any other popup closes with its own Close/Cancel button. Popup layers
@@ -1748,12 +1824,12 @@ export function dispatchSpatialNav(action: SpatialDir | 'select' | 'back'): bool
       ].find(isElementVisible);
       if (closeBtn && !openModal.matches('.settings-panel, .settings-modal')) {
         closeBtn.click();
-        setTimeout(restoreModalReturnFocus, 120);
+        setTimeout(restoreFocusAfterClose, 120);
         return true;
       }
       if (isPopupLayer(openModal)) {
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-        setTimeout(restoreModalReturnFocus, 120);
+        setTimeout(restoreFocusAfterClose, 120);
         return true;
       }
     }
@@ -1774,7 +1850,7 @@ export function dispatchSpatialNav(action: SpatialDir | 'select' | 'back'): bool
     window.dispatchEvent(new CustomEvent('ynotv:navigate-view', { detail }));
     // The router may have closed a panel such as Settings; put the highlight
     // back on the control that opened it.
-    if (openModal) setTimeout(restoreModalReturnFocus, 150);
+    if (openModal) setTimeout(restoreFocusAfterClose, 150);
     return detail.handled;
   }
 

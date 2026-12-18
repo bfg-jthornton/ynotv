@@ -15,6 +15,7 @@ import { getRpdbPosterUrl } from '../../services/rpdb';
 import type { StoredMovie } from '../../db';
 import { resolvePlayUrl } from '../../services/stream-resolver';
 import { useDownloadStore } from '../../stores/downloadStore';
+import { supportsCopyLinks, supportsDownloads, supportsMetadataEditing } from '../../utils/platform';
 import { useVodFavoritesStore } from '../../stores/vodFavoritesStore';
 import { useActiveTmdbToken } from '../../hooks/useTmdbLists';
 import { useLazyVodTrailer, useTrailerPlayerMode, useTrailerSource } from '../../hooks/useLazyVodTrailer';
@@ -240,7 +241,7 @@ export function MovieDetail({ movie: movieProp, onClose, onPlay, apiKey, onCastC
             {i18n.t('vod:back')}
           </button>
 
-          <button
+          {supportsMetadataEditing && <button
             className="movie-detail__btn movie-detail__btn--secondary movie-detail__edit-meta"
             onClick={() => setIsMetadataEditOpen(true)}
             title={i18n.t('vod:editMetadata')}
@@ -249,7 +250,7 @@ export function MovieDetail({ movie: movieProp, onClose, onPlay, apiKey, onCastC
               <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
             {i18n.t('vod:editMetadata')}
-          </button>
+          </button>}
         </header>
 
       {/* Content */}
@@ -364,7 +365,7 @@ export function MovieDetail({ movie: movieProp, onClose, onPlay, apiKey, onCastC
                 {i18n.t('vod:addToPlaylist')}
               </button>
 
-              {movie.direct_url && (
+              {supportsDownloads && movie.direct_url && (
                 <button
                   className="movie-detail__btn movie-detail__btn--secondary"
                   onClick={handleDownload}
@@ -378,7 +379,7 @@ export function MovieDetail({ movie: movieProp, onClose, onPlay, apiKey, onCastC
                 </button>
               )}
 
-              {movie.direct_url && (
+              {supportsCopyLinks && movie.direct_url && (
                 <button
                   className={`movie-detail__btn movie-detail__btn--secondary ${copied ? 'copied' : ''}`}
                   onClick={handleCopy}

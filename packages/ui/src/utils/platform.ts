@@ -47,3 +47,9 @@ export const supportsSelfUpdate = !isAndroid;
 
 /** Controls only a mouse can use (hover cards, scroll-wheel seeking). */
 export const supportsMouseOnlyControls = !isAndroid;
+/** Saving movies and episodes to a folder (the TV has no file access). */
+export const supportsDownloads = !isAndroid;
+/** Copying a stream link to the clipboard for another app. */
+export const supportsCopyLinks = !isAndroid;
+/** Editing a title's poster, name and details (a form for keyboard and mouse). */
+export const supportsMetadataEditing = !isAndroid;

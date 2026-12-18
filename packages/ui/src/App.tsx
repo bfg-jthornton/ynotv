@@ -2083,6 +2083,9 @@ function useTmdbPresencePoster(
       // Jellyfin is disabled — drop the stale return marker so later stops
       // of other media don't see a lingering jellyfin destination.
       setPlaybackSourceView(null);
+    } else if (isAndroid && remoteRefs.current.activeView === 'none') {
+      // A TV has nothing to show behind a stopped channel: open the guide.
+      setActiveView('guide');
     }
   }, [vodInfo, handleStopRaw, setActiveView, playbackSourceView, jellyfinEnabled]);
 
@@ -2090,13 +2093,20 @@ function useTmdbPresencePoster(
   // covers the video completely, so opening one stops playback instead of
   // leaving the sound running behind it. The live guide and the home screen
   // sit over the video and keep it.
+  // Stopping can itself switch view (back to where the video was opened
+  // from); those switches are ignored and the chosen section wins at the end.
   const stopForViewRef = useRef(handleStop);
   stopForViewRef.current = handleStop;
+  const stoppingForViewRef = useRef(false);
   useEffect(() => {
     if (supportsWindowPip || activeView === 'none' || activeView === 'guide') return;
-    if (!playing) return; // paused or stopped: nothing to hear
+    if (!playing || stoppingForViewRef.current) return; // paused or stopped: nothing to hear
     const target = activeView;
-    void stopForViewRef.current().then(() => setActiveView(target));
+    stoppingForViewRef.current = true;
+    void stopForViewRef.current().finally(() => {
+      stoppingForViewRef.current = false;
+      setActiveView(target);
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeView]);
 
@@ -5276,6 +5286,7 @@ function useTmdbPresencePoster(
   const lastTopLevelBackRef = useRef(0);
   const remoteRefs = useRef({
     activeView,
+    playing,
     vodInfo,
     handleStop,
     categoriesOpen,
@@ -5314,6 +5325,7 @@ function useTmdbPresencePoster(
   });
   remoteRefs.current = {
     activeView,
+    playing,
     vodInfo,
     handleStop,
     categoriesOpen,
@@ -5357,6 +5369,7 @@ function useTmdbPresencePoster(
       const { view } = detail;
       const {
         activeView: curView,
+        playing: isPlayingNow,
         categoriesOpen: catsOpen,
         vodInfo: curVod,
         categoriesHidden: catHidden,
@@ -5526,8 +5539,19 @@ function useTmdbPresencePoster(
           setTimeout(() => focusViewOnOpen(), 120);
           break;
 
-        case 'back':
-          // Safe hierarchical back navigation - never exits the window
+        case 'back': {
+          // Safe hierarchical back navigation - never exits the window.
+          // On a TV with nothing playing there is nothing behind a section or
+          // the guide but an empty screen, so Back asks to leave instead.
+          const tvNothingBehind = isAndroid && !isPlayingNow && !curVod;
+          const tvPromptExit = () => {
+            if (Date.now() - lastTopLevelBackRef.current < 3000) {
+              detail.handled = false;
+            } else {
+              lastTopLevelBackRef.current = Date.now();
+              useToastStore.getState().addToast(i18n.t('common:pressBackAgainToExit'), 'success');
+            }
+          };
           if (isAdvSearch) {
             setSearch(false);
           } else if (isSubModal) {
@@ -5545,12 +5569,18 @@ function useTmdbPresencePoster(
             curView === 'stremio' ||
             curView === 'nuvio'
           ) {
-            setView('none');
-            setCats(false);
+            if (tvNothingBehind) {
+              tvPromptExit();
+            } else {
+              setView('none');
+              setCats(false);
+            }
           } else if (curView === 'guide') {
             if (isTrans) {
               setTrans(false);
               setCats(!catHidden);
+            } else if (tvNothingBehind) {
+              tvPromptExit();
             } else {
               setView('none');
               setCats(false);
@@ -5563,14 +5593,12 @@ function useTmdbPresencePoster(
               setCats(false);
             } else if (curVod) {
               void remoteRefs.current.handleStop?.();
-            } else if (Date.now() - lastTopLevelBackRef.current < 3000) {
-              detail.handled = false;
             } else {
-              lastTopLevelBackRef.current = Date.now();
-              useToastStore.getState().addToast(i18n.t('common:pressBackAgainToExit'), 'success');
+              tvPromptExit();
             }
           }
           break;
+        }
 
         case 'none':
           setView('none');
@@ -7705,7 +7733,7 @@ function useTmdbPresencePoster(
               }
             }, 50);
           }}
-          previewEnabled={sportsPreviewEnabled}
+          previewEnabled={sportsPreviewEnabled && (!isAndroid || playing)} // TV: no empty preview box
           onTogglePreview={() => setSportsPreviewEnabled(v => !v)}
           onPlayChannel={handlePlayChannelWrapper}
           onTogglePlay={handleTogglePlay}

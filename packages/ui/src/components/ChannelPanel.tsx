@@ -28,7 +28,9 @@ import { FailoverChannelOverlay } from './FailoverChannelOverlay';
 import type { StoredChannel, StoredProgram, WatchlistItem } from '../db';
 import { db } from '../db';
 import { matchesSearch } from '../utils/searchNormalization';
-import { isAndroid, supportsPopout } from '../utils/platform';
+import { isAndroid, supportsPopout, supportsStreamMetadata } from '../utils/platform';
+
+const TV_HIDDEN_GUIDE_BUTTONS = ['manage-channels', 'epg-shift', 'epg-editor', 'playlist-editor', 'failover-group', 'channel-probe'];
 import { decompressEpgDescription } from '../utils/compression';
 import { formatTime, formatDate } from '../utils/dateTime';
 import { pickCurrentProgram, EPG_WINDOW_BACK_MS, EPG_WINDOW_FWD_MS } from '../utils/epgTime';
@@ -542,7 +544,13 @@ export function ChannelPanel({
   }, [error]);
 
   const channelSortOrder = useChannelSortOrder();
-  const epgHiddenButtons = useUIStore((s) => s.epgHiddenButtons);
+  const userHiddenGuideButtons = useUIStore((s) => s.epgHiddenButtons);
+  // A TV leaves out the guide's desktop tools (editors, probe, failover):
+  // they are forms and tables built for a keyboard and mouse.
+  const epgHiddenButtons = useMemo(
+    () => (isAndroid ? [...userHiddenGuideButtons, ...TV_HIDDEN_GUIDE_BUTTONS] : userHiddenGuideButtons),
+    [userHiddenGuideButtons]
+  );
   const epgResolutionFilterEnabled = useSettingsStore((s) => s.epgResolutionFilterEnabled);
   const epgShowFullChannelPath = useSettingsStore((s) => s.epgShowFullChannelPath);
   const epgCatchupFilterEnabled = useSettingsStore((s) => s.epgCatchupFilterEnabled);
@@ -4002,7 +4010,7 @@ export function ChannelPanel({
               </button>
             )}
             {/* Resolution Filter Menu (Settings -> LiveTV -> Resolution filter) */}
-            {epgResolutionFilterEnabled && !isSearchMode && !isWatchlistMode && (
+            {supportsStreamMetadata && epgResolutionFilterEnabled && !isSearchMode && !isWatchlistMode && (
               <div
                 className="epg-resolution-dropdown-container"
                 onMouseEnter={() => setShowResolutionMenu(true)}

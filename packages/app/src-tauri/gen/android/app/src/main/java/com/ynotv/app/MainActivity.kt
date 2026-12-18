@@ -21,6 +21,12 @@ class MainActivity : TauriActivity() {
     // WebView paints white until the player starts, a few seconds on older TVs.
     webView.setBackgroundColor(Color.TRANSPARENT)
 
+    // Give the page the remote straight away. Otherwise the first D-pad press
+    // after launch only moves Android's focus onto the WebView and is lost.
+    webView.isFocusable = true
+    webView.isFocusableInTouchMode = true
+    webView.requestFocus()
+
     // Hand Back to the page's spatial navigation (services/tvRemote.ts). If the
     // page isn't ready or doesn't handle it, leave the app like Home would.
     onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {

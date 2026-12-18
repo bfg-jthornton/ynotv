@@ -19,9 +19,12 @@ When a check fails, review the listed files. For example, to inspect a clock cha
 git diff origin/local/ynotv-with-my-updates origin/android-tv -- packages/ui/src/components/PlayerClock.tsx
 ```
 
-Sync features, not code. Viewer-facing features such as the player clock,
-episode autoplay and subtitle defaults should behave the same on both
-platforms. Each branch keeps its own platform code.
+Features always stay in sync. Viewer-facing features such as the player
+clock, episode autoplay and subtitle defaults behave the same on both
+platforms. Share code wherever it works well on both, fencing platform
+details with `utils/platform.ts` or Rust `cfg` attributes. Keep code
+different only where a platform needs its own, such as the Android project
+in `packages/app/src-tauri/gen/android` and the `*_android.rs` modules.
 
 * For a shared feature, bring the relevant commits to the other branch, test
   both versions and push. Prefer a shared implementation where practical.

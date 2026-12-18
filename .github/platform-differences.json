@@ -1,16 +1,4 @@
 {
-  "packages/app/src-tauri/Cargo.toml": [
-    "ef8a835ce2f0e1faf888f16df13cd899dca653da",
-    "a4bb84542084f1c80ec2b7dd39f8b654afb46fcb"
-  ],
-  "packages/app/src-tauri/capabilities/default.json": [
-    "57f9b3ccc7145c0ea059f7a51c25cecc3669e0fe",
-    "6097f5fb238e7d6898eb1568abb69dffda194f70"
-  ],
-  "packages/app/src-tauri/capabilities/desktop.json": [
-    null,
-    "c1220bf98380045900cfecc3fa85577e3d5363ff"
-  ],
   "packages/app/src-tauri/gen/android/.editorconfig": [
     null,
     "ebe51d3bfa4701e67ca2c77b074ab814a7d506e3"
@@ -179,26 +167,6 @@
     null,
     "39391166fb1cbf120ba1e604338702f148eb7966"
   ],
-  "packages/app/src-tauri/src/dvr/recorder.rs": [
-    "616fa123fa0973a1591bf4b5d3224651b18c87ea",
-    "f200aa4fe07612fcabcfe9550339536a6e0a1a5a"
-  ],
-  "packages/app/src-tauri/src/dvr/thumbnail.rs": [
-    "4beb3959d340822858d0cc906d8c99c57c52e35b",
-    "5829d31ae3cab2f87a018c9de84f9269d61d1ed7"
-  ],
-  "packages/app/src-tauri/src/icon_switcher.rs": [
-    "0b236ccfd7f4891b22c12fe6e54f7923b49c7153",
-    "6be46af831bf67eb428de2915e2359f37b2df821"
-  ],
-  "packages/app/src-tauri/src/jellyfin_web.rs": [
-    "94064f7955fb2e6bfe7fb0844314eca6a408bdb8",
-    "fdf3a06c812f59e85acfab76ebe300a4b76af4c1"
-  ],
-  "packages/app/src-tauri/src/lib.rs": [
-    "8f0c6a730017001da154697ca5c3339cc5168e87",
-    "53f8f7e3898e5c7d96cdc4123cba4ac6fda89e9a"
-  ],
   "packages/app/src-tauri/src/mpv_canvas_android.rs": [
     null,
     "a49f23cda81588f3eab923241565b430f5ddd1ae"
@@ -211,10 +179,6 @@
     null,
     "558ea511dd3d50a9f6bfd741f95b0778fe6230ac"
   ],
-  "packages/app/src-tauri/src/stream_probe.rs": [
-    "ec0e36e1b1da16861f22ce5ea3de7b8c2f77ab3a",
-    "8db2e1468889eb4447183f3c105da8f00f495def"
-  ],
   "packages/app/src-tauri/src/tray_mobile.rs": [
     null,
     "23a6c24a3957dec0698c2de972797273a7a15fac"
@@ -222,161 +186,5 @@
   "packages/app/src-tauri/tauri.android.conf.json": [
     null,
     "d5eddddc3ce51c70934919cc0348678a07e6e131"
-  ],
-  "packages/ui/src/App.css": [
-    "074934b968e8ca359ecd1d5c92f9c6f0d6622f66",
-    "eb0907c7f365d7b4a0e6b4138080057107633a5d"
-  ],
-  "packages/ui/src/App.tsx": [
-    "3c4de07223e40ac6ce3ef46000ba2aaa361ad5bf",
-    "714f8ff5bc784ca9925c7199a5af60c7b47911e2"
-  ],
-  "packages/ui/src/components/ChannelContextMenu.tsx": [
-    "e86fd2c1b2ac759c64ae34f65483c4a59e791fa9",
-    "8dcb3644efdb2e833b0640a83b68621f2a41a3bf"
-  ],
-  "packages/ui/src/components/NowPlayingBar.tsx": [
-    "c9ffd446b97369f4cb820e42bead5205417f7d5c",
-    "d9489ed8efec3439d592baa40c8a6232f6c7ada3"
-  ],
-  "packages/ui/src/components/ProgramContextMenu.tsx": [
-    "a890fbf4f4118095701b183e74e423797f9a7104",
-    "5e03b8280dc060740efec1966f042180e39c904a"
-  ],
-  "packages/ui/src/components/WhatsNewModal/WhatsNewModal.tsx": [
-    "948095ec28433171584570f4dafadc4a8200f918",
-    "9e4276f011b28c6c7f47d9378371eb2692df3014"
-  ],
-  "packages/ui/src/components/settings/SettingsSidebar.tsx": [
-    "4acd8773ffcd41fc8b97da521e93e1988b9bfb02",
-    "95d46e6681c48793fc9c15ca8f119376b68aedc5"
-  ],
-  "packages/ui/src/components/settings/StartupTab.tsx": [
-    "0774ad29a6f2428cfacfddedc77af1ac52771609",
-    "7e240722d05f8070d5495d70374bf0836cefb74e"
-  ],
-  "packages/ui/src/hooks/useKeyboardShortcuts.ts": [
-    "1fe8fd374aeada0b394196463e6de1c910878c0d",
-    "6655dc74b51aa92e44d565eae0ddf85f69adb098"
-  ],
-  "packages/ui/src/hooks/useMultiview.ts": [
-    "17a2a52e86a0909b02eb15ebcc01d55c81441a59",
-    "2beb084ce200d1acdf13231deef9c820b607da47"
-  ],
-  "packages/ui/src/i18n/locales/ar.json": [
-    "9e70fb27df031c99b3ad817ac98d865672a3d717",
-    "12b6f6f9c544739686bdd55eb716bf6df49e655d"
-  ],
-  "packages/ui/src/i18n/locales/bs.json": [
-    "80ba80f83879f046db4f377921bd630be818e0a6",
-    "419dc5c9327f98b2f96dccf0d2b7a4eb2656ee02"
-  ],
-  "packages/ui/src/i18n/locales/de.json": [
-    "97fd70acc0158044f870d40c9487cfeac6b8794c",
-    "db5fc607083bd941d1b241bf8975f0018118f397"
-  ],
-  "packages/ui/src/i18n/locales/el.json": [
-    "023e1b48d1d2bd249d1470b4f43cd3281f36c30d",
-    "abd17bd21265e04423ad7dc492bb886e8a314091"
-  ],
-  "packages/ui/src/i18n/locales/en.json": [
-    "1c945a0ebce1c370eab0ee047e2423b00c82c52d",
-    "3e7b0add3e60ddf3e9d6daf70ad53fd4f3f6ff5a"
-  ],
-  "packages/ui/src/i18n/locales/es.json": [
-    "fb736ed0182b21cb596b59a279b3a43a35dd8929",
-    "22c9c541cccbb716c2b9004d98a9beaee947fe6e"
-  ],
-  "packages/ui/src/i18n/locales/fa.json": [
-    "f44f1faee3657340ef7adcd81bbb734f03ba53eb",
-    "5e2264fac6e0342ebd716932801a1c8a38d91c36"
-  ],
-  "packages/ui/src/i18n/locales/fr.json": [
-    "1963b8097f7ad3c2ca5c91c82f0c5cbfdf66e181",
-    "598b8d84d95143b36366ebe290e53305e59bfa4f"
-  ],
-  "packages/ui/src/i18n/locales/hi.json": [
-    "d0c1190f65692761f8d7b25b392e2d5047410759",
-    "d9e45ec351d9b79a9817d6cad5dda145407b2f8a"
-  ],
-  "packages/ui/src/i18n/locales/hr.json": [
-    "277f436c61dc17b9ec1b7dff88a20efaf62f7672",
-    "cbcd9772c25d43378d40af8531a9642cd09a35df"
-  ],
-  "packages/ui/src/i18n/locales/hu.json": [
-    "2bb64be60087da7455554699a9da828bcf5955ea",
-    "a04efe59551e30b3ccd6e23880b9eead5d75e3df"
-  ],
-  "packages/ui/src/i18n/locales/it.json": [
-    "556c6e0b97c0e238fbd0a4181d03d18bdeedd9fe",
-    "26afc587d6a0dccfa1e2864f98c7b098fc151a70"
-  ],
-  "packages/ui/src/i18n/locales/nl.json": [
-    "ebd36923af87c447d25b699a7f2a1578c5ad21a1",
-    "fd693720baf364310b1eca3e9f8d16e9a34d89ea"
-  ],
-  "packages/ui/src/i18n/locales/pl.json": [
-    "af14a88d28f30326c19f9148406989332f8d6f74",
-    "8bd82229484174c6a4d3e74abf0efe99ef130088"
-  ],
-  "packages/ui/src/i18n/locales/pt-BR.json": [
-    "db2e5ac2d5da141210e745652eb3d8ba5e2dd46c",
-    "6a0a3d145a2b9798ceb887b8a83b02b42516476e"
-  ],
-  "packages/ui/src/i18n/locales/ru.json": [
-    "a01d201aec77a2970a5f294bc414f3b0618639e8",
-    "c84ab62bfb00cb1aaa49d4bd2ba824d71471baae"
-  ],
-  "packages/ui/src/i18n/locales/sq.json": [
-    "297a2ecd98afaab6505f475d1302ab22738bc56e",
-    "615bdeece58d3aa442f1a2e7dcf0e8e0ca3fbe86"
-  ],
-  "packages/ui/src/i18n/locales/sr.json": [
-    "377810473a1f7e89c06aa5a8361fbe04347083b4",
-    "e181b65bc576da7c386d12af1a1c6335194d938d"
-  ],
-  "packages/ui/src/i18n/locales/tr.json": [
-    "0f7598f1de99b4584ba036a7a4b1883ad5a070df",
-    "39085f639ac9f7a5f422833520cc8a43100f9ff6"
-  ],
-  "packages/ui/src/i18n/locales/uk.json": [
-    "41f89fb2ed28605e9532e58f12df3e3f09b00f0b",
-    "4d3941b527496dfc49ad6d117e2e5243319afb9e"
-  ],
-  "packages/ui/src/i18n/locales/ur.json": [
-    "94e7993dd699f36052338cdbe3e01f052cf6e540",
-    "c5fbe342b68bd79c60126a62d3f1659cfe7d1a64"
-  ],
-  "packages/ui/src/i18n/locales/vi.json": [
-    "4aabd5bbd21f411d93dc45129143fe80517047eb",
-    "893b223f29aef7737dc2c5717a8f085ccc3cb027"
-  ],
-  "packages/ui/src/i18n/locales/zh-CN.json": [
-    "9c4361cb3b01c88a9cc7481d06e3be4455cdbe1a",
-    "5fec3889ba7328770fecff847bf98fc38c1fbd02"
-  ],
-  "packages/ui/src/i18n/locales/zh-TW.json": [
-    "73248bbdfa7b30c3ac1b7f1ee4da9670bd32deda",
-    "3b5e45bd0c9314bff650af18e6e2298127e54539"
-  ],
-  "packages/ui/src/main.tsx": [
-    "f1b313358e96c9be4f2129a7ef3ce362ab115d6e",
-    "c234f0a383cdd21db619fce6f810fa24a112ee46"
-  ],
-  "packages/ui/src/services/__tests__/tvRemote.test.ts": [
-    null,
-    "370cd8825d15eefa45bda4e94b09b1d8c010a7de"
-  ],
-  "packages/ui/src/services/spatialNavigation.ts": [
-    "56a07026eb64a8b7d5101a750ae54907f0155174",
-    "49144848fd922e456022a408ce377506ed925939"
-  ],
-  "packages/ui/src/services/tvRemote.ts": [
-    null,
-    "40c847f1eb969aff15752c4e02efa351bd410a44"
-  ],
-  "packages/ui/src/utils/platform.ts": [
-    null,
-    "9003f28c18f4395b0a9b61142d110b323b905c32"
   ]
 }

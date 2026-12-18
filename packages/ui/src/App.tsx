@@ -3942,7 +3942,7 @@ function useTmdbPresencePoster(
 
         clearAddonSubtitleTracks();
         try {
-          const defaultLanguage = useSettingsStore.getState().subtitleSettings.defaultLanguage || 'en';
+          const defaultLanguage = useSettingsStore.getState().subtitleSettings.defaultLanguage || 'off';
           // Add-on subtitle metadata is always fetched so every language the
           // add-on offers stays reachable from the subtitle modal; only the
           // single best match for the default language is downloaded.

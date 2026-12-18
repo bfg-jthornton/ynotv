@@ -746,7 +746,7 @@ export const DEFAULT_SUBTITLE_SETTINGS: SubtitleSettings = {
   openSubtitlesUsername: '',
   openSubtitlesPassword: '',
   preferredProvider: 'subsource',
-  defaultLanguage: 'en',
+  defaultLanguage: 'off',
   defaultAudioLanguage: 'default',
   defaultSize: 35,
   subColor: '#FFFFFF',

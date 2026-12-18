@@ -404,7 +404,8 @@
     "daysCount_zero": "{{count}} дня",
     "resultsCount_two": "{{count}} результата",
     "resultsCount_zero": "{{count}} результата",
-    "syncPerformanceNote": "Во время синхронизации производительность может быть ниже."
+    "syncPerformanceNote": "Во время синхронизации производительность может быть ниже.",
+    "pressBackAgainToExit": "Нажмите «Назад» ещё раз, чтобы выйти"
   },
   "nav": {
     "epgButtons": {

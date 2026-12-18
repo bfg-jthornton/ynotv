@@ -404,7 +404,8 @@
     "resultsCount_many": "{{count}} rezultata",
     "resultsCount_two": "{{count}} rezultata",
     "resultsCount_zero": "{{count}} rezultata",
-    "syncPerformanceNote": "Tijekom sinkronizacije, performanse mogu biti sporije."
+    "syncPerformanceNote": "Tijekom sinkronizacije, performanse mogu biti sporije.",
+    "pressBackAgainToExit": "Pritisnite Natrag ponovno za izlaz"
   },
   "nav": {
     "epgButtons": {

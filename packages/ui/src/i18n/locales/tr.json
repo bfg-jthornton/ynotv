@@ -404,7 +404,8 @@
     "resultsCount_many": "{{count}} sonuç",
     "resultsCount_two": "{{count}} sonuç",
     "resultsCount_zero": "{{count}} sonuç",
-    "syncPerformanceNote": "Senkronizasyon sırasında performans daha yavaş olabilir."
+    "syncPerformanceNote": "Senkronizasyon sırasında performans daha yavaş olabilir.",
+    "pressBackAgainToExit": "Çıkmak için tekrar Geri tuşuna basın"
   },
   "nav": {
     "epgButtons": {

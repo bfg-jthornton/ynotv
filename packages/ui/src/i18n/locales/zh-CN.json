@@ -404,7 +404,8 @@
     "resultsCount_many": "{{count}} 个结果",
     "resultsCount_two": "{{count}} 个结果",
     "resultsCount_zero": "{{count}} 个结果",
-    "syncPerformanceNote": "同步期间，性能可能会变慢。"
+    "syncPerformanceNote": "同步期间，性能可能会变慢。",
+    "pressBackAgainToExit": "再按一次返回键退出"
   },
   "nav": {
     "epgButtons": {

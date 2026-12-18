@@ -404,7 +404,8 @@
     "resultsCount_many": "{{count}} találat",
     "resultsCount_two": "{{count}} találat",
     "resultsCount_zero": "{{count}} találat",
-    "syncPerformanceNote": "A szinkronizálás alatt a teljesítmény lassabb lehet."
+    "syncPerformanceNote": "A szinkronizálás alatt a teljesítmény lassabb lehet.",
+    "pressBackAgainToExit": "A kilépéshez nyomja meg újra a Vissza gombot"
   },
   "nav": {
     "epgButtons": {

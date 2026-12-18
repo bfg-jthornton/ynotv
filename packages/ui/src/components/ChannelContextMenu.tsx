@@ -14,6 +14,7 @@ import { useToastStore } from '../stores/toastStore';
 import { useTranslation } from 'react-i18next';
 import i18n, { translateNativeError } from '../i18n';
 import './ProgramContextMenu.css'; // Reuse the same styles
+import { supportsDvr } from '../utils/platform';
 
 type MenuView = 'main' | 'quick' | 'custom' | 'group' | 'failover';
 
@@ -1220,13 +1221,17 @@ export function ChannelContextMenu({
                     <div className="context-menu-separator" />
                 </>
             )}
-            <div className="context-menu-item" onClick={() => setCurrentView('custom')}>
-                {i18n.t('contextMenu.recordEllipsis')}
-            </div>
-            <div className="context-menu-item" onClick={() => setCurrentView('quick')}>
-                {i18n.t('contextMenu.quickRecordLabel')}
-            </div>
-            <div className="context-menu-separator" />
+            {supportsDvr && (
+                <>
+                    <div className="context-menu-item" onClick={() => setCurrentView('custom')}>
+                        {i18n.t('contextMenu.recordEllipsis')}
+                    </div>
+                    <div className="context-menu-item" onClick={() => setCurrentView('quick')}>
+                        {i18n.t('contextMenu.quickRecordLabel')}
+                    </div>
+                    <div className="context-menu-separator" />
+                </>
+            )}
             <div className="context-menu-item" onClick={() => setCurrentView('group')}>
                 {i18n.t('contextMenu.addToGroup')} →
             </div>

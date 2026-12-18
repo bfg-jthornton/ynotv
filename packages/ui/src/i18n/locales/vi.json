@@ -467,7 +467,8 @@
     "resultsCount_many": "{{count}} kết quả",
     "resultsCount_two": "{{count}} kết quả",
     "resultsCount_zero": "{{count}} kết quả",
-    "syncPerformanceNote": "Trong khi đồng bộ, hiệu suất có thể chậm hơn."
+    "syncPerformanceNote": "Trong khi đồng bộ, hiệu suất có thể chậm hơn.",
+    "pressBackAgainToExit": "Nhấn Quay lại lần nữa để thoát"
   },
   "dvr": {
     "scheduleOptionsTitle": "Lên lịch ghi",

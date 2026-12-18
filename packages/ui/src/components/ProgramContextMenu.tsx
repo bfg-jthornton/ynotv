@@ -14,6 +14,7 @@ import { formatTime } from '../utils/dateTime';
 import { useTranslation } from 'react-i18next';
 import i18n, { translateNativeError } from '../i18n';
 import './ProgramContextMenu.css';
+import { supportsDvr } from '../utils/platform';
 
 interface ProgramContextMenuProps {
     program: StoredProgram;
@@ -438,10 +439,12 @@ export function ProgramContextMenu({
                     display: menuHidden ? 'none' : undefined,
                 }}
             >
-                <div className="context-menu-item" onClick={handleScheduleRecording}>
-                    {scheduling ? '⏳ Scheduling...' : '📹 Schedule Recording'}
-                </div>
-                {isCatchupAvailable && (program.start instanceof Date ? program.start.getTime() : new Date(program.start).getTime()) < Date.now() && (
+                {supportsDvr && (
+                    <div className="context-menu-item" onClick={handleScheduleRecording}>
+                        {scheduling ? '⏳ Scheduling...' : '📹 Schedule Recording'}
+                    </div>
+                )}
+                {supportsDvr && isCatchupAvailable && (program.start instanceof Date ? program.start.getTime() : new Date(program.start).getTime()) < Date.now() && (
                     <div className="context-menu-item" onClick={() => {
                         setShowDownloadModal(true);
                         setMenuHidden(true);

@@ -404,7 +404,8 @@
     "resultsCount_few": "{{count}} نتائج",
     "resultsCount_many": "{{count}} نتيجة",
     "resultsCount_zero": "{{count}} نتيجة",
-    "syncPerformanceNote": "أثناء المزامنة، قد يكون الأداء أبطأ."
+    "syncPerformanceNote": "أثناء المزامنة، قد يكون الأداء أبطأ.",
+    "pressBackAgainToExit": "اضغط على رجوع مرة أخرى للخروج"
   },
   "nav": {
     "epgButtons": {

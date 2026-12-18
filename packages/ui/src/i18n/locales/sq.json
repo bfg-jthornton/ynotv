@@ -404,7 +404,8 @@
     "resultsCount_many": "{{count}} rezultate",
     "resultsCount_two": "{{count}} rezultate",
     "resultsCount_zero": "{{count}} rezultate",
-    "syncPerformanceNote": "Gjatë sinkronizimit, performanca mund të jetë më e ngadaltë."
+    "syncPerformanceNote": "Gjatë sinkronizimit, performanca mund të jetë më e ngadaltë.",
+    "pressBackAgainToExit": "Shtyp përsëri Kthehu për të dalë"
   },
   "nav": {
     "epgButtons": {

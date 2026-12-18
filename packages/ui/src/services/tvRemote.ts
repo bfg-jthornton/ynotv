@@ -13,6 +13,7 @@
 
 import { dispatchSpatialNav } from './spatialNavigation';
 import { setNavSource } from './controllerTextInput';
+import { isAndroid } from '../utils/platform';
 
 declare global {
   interface Window {
@@ -27,9 +28,14 @@ const DIRECTIONS: Record<string, 'up' | 'down' | 'left' | 'right'> = {
   ArrowRight: 'right',
 };
 
-export function isAndroid(): boolean {
-  return typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
-}
+/** Remote media keys, sent as the same events the gamepad uses. */
+const MEDIA_KEYS: Record<string, { event: string; detail?: Record<string, number> }> = {
+  MediaPlayPause: { event: 'ynotv:gamepad-play-pause' },
+  MediaFastForward: { event: 'ynotv:gamepad-seek', detail: { delta: 10 } },
+  MediaRewind: { event: 'ynotv:gamepad-seek', detail: { delta: -10 } },
+  ChannelUp: { event: 'ynotv:gamepad-channel-step', detail: { step: 1 } },
+  ChannelDown: { event: 'ynotv:gamepad-channel-step', detail: { step: -1 } },
+};
 
 function isTextEntry(el: Element | null): boolean {
   if (!el) return false;
@@ -43,8 +49,10 @@ function isTextEntry(el: Element | null): boolean {
 function onKeyDown(e: KeyboardEvent) {
   if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return;
 
-  if (e.key === 'MediaPlayPause') {
-    window.dispatchEvent(new CustomEvent('ynotv:gamepad-play-pause'));
+  const media = MEDIA_KEYS[e.key];
+  if (media) {
+    // Holding a media key must not repeat it.
+    if (!e.repeat) window.dispatchEvent(new CustomEvent(media.event, { detail: media.detail }));
     e.preventDefault();
     return;
   }
@@ -64,6 +72,12 @@ function onKeyDown(e: KeyboardEvent) {
   }
 
   if (e.key === 'Enter' && !typing) {
+    // One press of OK is one action, however long it is held.
+    if (e.repeat) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
     setNavSource('remote');
     if (dispatchSpatialNav('select')) {
       e.preventDefault();
@@ -74,7 +88,7 @@ function onKeyDown(e: KeyboardEvent) {
 
 /** Install the remote handlers. No-op off Android. */
 export function installTvRemote(): void {
-  if (!isAndroid()) return;
+  if (!isAndroid) return;
   // Capture phase, so spatial nav sees the key before the playback shortcuts.
   window.addEventListener('keydown', onKeyDown, true);
   window.__ynotvTvBack = () => {

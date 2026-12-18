@@ -404,7 +404,8 @@
     "resultsCount_many": "{{count}} परिणाम",
     "resultsCount_two": "{{count}} परिणाम",
     "resultsCount_zero": "{{count}} परिणाम",
-    "syncPerformanceNote": "सिंक के दौरान, प्रदर्शन धीमा हो सकता है।"
+    "syncPerformanceNote": "सिंक के दौरान, प्रदर्शन धीमा हो सकता है।",
+    "pressBackAgainToExit": "बाहर निकलने के लिए फिर से वापस दबाएँ"
   },
   "nav": {
     "epgButtons": {

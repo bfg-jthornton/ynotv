@@ -99,6 +99,10 @@ impl MpvCoreState {
 
 struct ExoPlayer<R: Runtime>(PluginHandle<R>);
 
+/// Set by every player command so the status monitor leaves its slow idle
+/// rate straight away.
+static POLL_NOW: AtomicBool = AtomicBool::new(false);
+
 /// Registers the Kotlin ExoPlayer plugin. Added to the builder on Android only.
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("exoplayer")
@@ -113,6 +117,9 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
 /// Run a plugin command off the async runtime (`run_mobile_plugin` blocks
 /// until Kotlin resolves the invoke).
 async fn call<R: Runtime>(app: &AppHandle<R>, command: &'static str, payload: Value) -> Result<Value, String> {
+    if command != "status" {
+        POLL_NOW.store(true, Ordering::SeqCst);
+    }
     let handle = app
         .try_state::<ExoPlayer<R>>()
         .ok_or_else(|| "ExoPlayer plugin is not registered".to_string())?
@@ -198,17 +205,31 @@ fn spawn_status_monitor<R: Runtime>(
         let mut last_position: f64 = 0.0;
         let mut last_loaded_seq: u64 = 0;
         let mut last_error_seq: u64 = 0;
+        // While the player sits empty, ask for status once a second instead of
+        // four times, so an idle app doesn't keep the TV's CPU busy. Any other
+        // player command (load, play, seek...) restores the fast rate at once.
+        let mut player_empty = false;
+        let mut idle_ticks: u32 = 0;
 
         while monitor_generation.load(Ordering::SeqCst) == generation {
             tokio::time::sleep(Duration::from_millis(250)).await;
             if monitor_generation.load(Ordering::SeqCst) != generation {
                 break;
             }
+            if player_empty && !POLL_NOW.swap(false, Ordering::SeqCst) {
+                idle_ticks += 1;
+                if idle_ticks < 4 {
+                    continue;
+                }
+            }
+            idle_ticks = 0;
 
             let snapshot: PlayerSnapshot = match call(&app, "status", json!({})).await {
                 Ok(v) => serde_json::from_value(v).unwrap_or_default(),
                 Err(_) => continue,
             };
+
+            player_empty = snapshot.idle && !snapshot.play_when_ready && !snapshot.suspended;
 
             // mpv's core-idle is true whenever frames aren't advancing:
             // paused, buffering, or nothing loaded.
@@ -370,6 +391,12 @@ pub async fn pause<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
 
 pub async fn resume<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     play(app).await
+}
+
+/// Release the player and close the app (the Exit button).
+pub async fn exit_app<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+    kill_mpv(app).await;
+    call(app, "exitApp", json!({})).await.map(|_| ())
 }
 
 pub async fn stop<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {

@@ -14,6 +14,8 @@
 import { dispatchSpatialNav, isHeldTextField } from './spatialNavigation';
 import { setNavSource } from './controllerTextInput';
 import { isAndroid } from '../utils/platform';
+import { useToastStore } from '../stores/toastStore';
+import i18n from '../i18n';
 
 declare global {
   interface Window {
@@ -80,6 +82,21 @@ function onKeyDown(e: KeyboardEvent) {
       return;
     }
     setNavSource('remote');
+    // Items with a hold action (a channel: star it) act on release instead,
+    // so a long press can do the hold action without also opening the item.
+    const hold = holdActionFor(document.activeElement);
+    if (hold) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      clearTimeout(holdTimer);
+      holdPending = true;
+      holdFired = false;
+      holdTimer = window.setTimeout(() => {
+        holdFired = true;
+        hold();
+      }, HOLD_MS);
+      return;
+    }
     if (dispatchSpatialNav('select')) {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -87,11 +104,41 @@ function onKeyDown(e: KeyboardEvent) {
   }
 }
 
+const HOLD_MS = 550;
+let holdTimer = 0;
+let holdPending = false;
+let holdFired = false;
+
+/** What holding OK does on the highlighted item, if anything. */
+function holdActionFor(el: Element | null): (() => void) | null {
+  const row = el && typeof el.closest === 'function' ? el.closest<HTMLElement>('.guide-channel-row') : null;
+  const star = row?.querySelector<HTMLElement>('.favorite-btn');
+  if (!star) return null;
+  return () => {
+    const wasFavorite = star.classList.contains('favorited');
+    star.click();
+    useToastStore
+      .getState()
+      .addToast(i18n.t(wasFavorite ? 'tvRemovedFromFavorites' : 'tvAddedToFavorites'), 'success');
+  };
+}
+
+function onKeyUp(e: KeyboardEvent) {
+  if (e.key !== 'Enter' || !holdPending) return;
+  holdPending = false;
+  clearTimeout(holdTimer);
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  // A short press is a normal OK.
+  if (!holdFired) dispatchSpatialNav('select');
+}
+
 /** Install the remote handlers. No-op off Android. */
 export function installTvRemote(): void {
   if (!isAndroid) return;
   // Capture phase, so spatial nav sees the key before the playback shortcuts.
   window.addEventListener('keydown', onKeyDown, true);
+  window.addEventListener('keyup', onKeyUp, true);
   window.__ynotvTvBack = () => {
     setNavSource('remote');
     return dispatchSpatialNav('back');

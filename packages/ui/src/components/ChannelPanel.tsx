@@ -28,7 +28,7 @@ import { FailoverChannelOverlay } from './FailoverChannelOverlay';
 import type { StoredChannel, StoredProgram, WatchlistItem } from '../db';
 import { db } from '../db';
 import { matchesSearch } from '../utils/searchNormalization';
-import { supportsPopout } from '../utils/platform';
+import { isAndroid, supportsPopout } from '../utils/platform';
 import { decompressEpgDescription } from '../utils/compression';
 import { formatTime, formatDate } from '../utils/dateTime';
 import { pickCurrentProgram, EPG_WINDOW_BACK_MS, EPG_WINDOW_FWD_MS } from '../utils/epgTime';
@@ -3222,6 +3222,12 @@ export function ChannelPanel({
       <div
         className="guide-preview-video"
         ref={previewRef}
+        // TV remote: the picture is a stop of its own (Up from the guide
+        // reaches it) and OK on it watches full screen.
+        tabIndex={isAndroid ? 0 : undefined}
+        role={isAndroid ? 'button' : undefined}
+        aria-label={isAndroid ? t('fullscreen') : undefined}
+        onClick={isAndroid ? () => onClose() : undefined}
         onDoubleClick={() => {
           // Double-click to close the guide panel (fullscreen video)
           onClose();

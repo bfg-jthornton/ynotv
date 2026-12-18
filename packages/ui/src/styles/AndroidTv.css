@@ -217,3 +217,31 @@ html.platform-android .streaming-provider-card img {
   max-width: 100%;
   object-fit: contain;
 }
+
+/* --------------------------------------------------------------------------
+   Player controls: the remote owns volume and mute, so the slider, its value
+   and the mute button are left out. The clock is a little smaller with a soft
+   shadow, so it stays readable over a channel's own logo.
+   -------------------------------------------------------------------------- */
+html.platform-android .npb-clean-left > .npb-clean-btn:first-child,
+html.platform-android .npb-clean-volume-slider,
+html.platform-android .npb-clean-volume-value {
+  display: none !important;
+}
+
+html.platform-android .player-clock {
+  font-size: 22pt;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.75);
+}
+
+/* --------------------------------------------------------------------------
+   Guide rows: no outline star on every channel. Holding OK stars a channel;
+   a favourite keeps a small filled star as a marker.
+   -------------------------------------------------------------------------- */
+html.platform-android .guide-channel-row .favorite-btn:not(.favorited) {
+  visibility: hidden !important;
+}
+
+html.platform-android .guide-channel-row .favorite-btn {
+  pointer-events: none;
+}

@@ -356,6 +356,10 @@ function withCheckboxRows(root: HTMLElement, elements: HTMLElement[]): HTMLEleme
   return result;
 }
 
+// Controls the remote passes over on a TV: their action is reached another
+// way (holding OK on a channel stars it), so they are only clutter in the path.
+const TV_SKIP_SELECTOR = '.guide-channel-row .favorite-btn';
+
 function getFocusCandidates(): HTMLElement[] {
   // If a modal or popup is open, trap spatial navigation within the modal
   const openModal = getActiveModal();
@@ -364,6 +368,7 @@ function getFocusCandidates(): HTMLElement[] {
   const rawElements = withCheckboxRows(root, Array.from(root.querySelectorAll<HTMLElement>(INTERACTIVE_SELECTOR)));
   return rawElements.filter((el) => {
     if (!isElementVisible(el)) return false;
+    if (isAndroid && el.matches(TV_SKIP_SELECTOR)) return false;
 
     // A scroll container is a scroll target, never a nav target.
     if (
@@ -1185,6 +1190,15 @@ export function moveSpatialFocus(dir: SpatialDir): boolean {
   // column even while the list recycles rows.
   if (isChannelInfo && (dir === 'down' || dir === 'up')) {
     const currentIndex = parseInt(current.getAttribute('data-index') || '-1', 10);
+    // Up from the first channel leaves the list for the picture at the top
+    // (OK there watches full screen), skipping the toolbars in between.
+    if (dir === 'up' && currentIndex === 0) {
+      const preview = document.querySelector<HTMLElement>('.guide-preview-video[tabindex]');
+      if (preview && isElementVisible(preview)) {
+        applyTvFocus(preview);
+        return true;
+      }
+    }
     if (currentIndex >= 0) {
       const targetIndex = currentIndex + (dir === 'down' ? 1 : -1);
       // Search channel rows scoped to this list's scroller — no object-identity
@@ -1292,7 +1306,8 @@ export function moveSpatialFocus(dir: SpatialDir): boolean {
     // channel in the DOM; allowing the generic scorer to run in that state is
     // what lets a category item or the Search input take focus instead.
     // The channel-list edge handler below scrolls and focuses the next row.
-    if ((dir === 'down' || dir === 'up') && isChannelInfo && !cand.classList.contains('guide-channel-info')) {
+    // Up from the first channel is the exception: it leaves the list.
+    if ((dir === 'down' || dir === 'up') && isChannelInfo && !cand.classList.contains('guide-channel-info') && !(dir === 'up' && current.getAttribute('data-index') === '0')) {
       continue;
     }
 
@@ -1687,6 +1702,18 @@ export function dispatchSpatialNav(action: SpatialDir | 'select' | 'back'): bool
       };
       setTimeout(() => retryModalFocus(4), 60);
 
+      // OK on a popup's Close/Done/Cancel button removes the button with the
+      // popup; put the highlight back on whatever opened it so the remote is
+      // never left with nothing selected.
+      if (openModalsBeforeClick > 0) {
+        setTimeout(() => {
+          const current = document.activeElement as HTMLElement | null;
+          if (getOpenModals().length < openModalsBeforeClick && (!current || current === document.body || !current.isConnected)) {
+            if (!restoreModalReturnFocus()) focusFirstInteractive();
+          }
+        }, 150);
+      }
+
       return true;
     }
     return focusFirstInteractive();
@@ -1710,17 +1737,22 @@ export function dispatchSpatialNav(action: SpatialDir | 'select' | 'back'): bool
         setTimeout(restoreModalReturnFocus, 120);
         return true;
       }
-      // Popup layers (Add Source form, confirm dialogs) close with their
-      // Cancel/Close button, or else with Escape like the keyboard.
+      // Any other popup closes with its own Close/Cancel button. Popup layers
+      // (Add Source form, confirm dialogs) without one close with Escape like
+      // the keyboard; Settings and the detail pages go to the router below.
+      const closeBtn = [
+        ...Array.from(openModal.querySelectorAll<HTMLElement>('.close-btn, .modal-close-button, [aria-label="Close"], [aria-label="close"]')),
+        ...Array.from(openModal.querySelectorAll<HTMLElement>('button')).filter((b) =>
+          /^(cancel|close|✕|×)$/i.test((b.textContent || b.getAttribute('aria-label') || '').trim())
+        ),
+      ].find(isElementVisible);
+      if (closeBtn && !openModal.matches('.settings-panel, .settings-modal')) {
+        closeBtn.click();
+        setTimeout(restoreModalReturnFocus, 120);
+        return true;
+      }
       if (isPopupLayer(openModal)) {
-        const cancel = Array.from(openModal.querySelectorAll<HTMLElement>('button')).find(
-          (b) => isElementVisible(b) && /^(cancel|close|✕|×)$/i.test((b.textContent || b.getAttribute('aria-label') || '').trim())
-        );
-        if (cancel) {
-          cancel.click();
-        } else {
-          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-        }
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
         setTimeout(restoreModalReturnFocus, 120);
         return true;
       }

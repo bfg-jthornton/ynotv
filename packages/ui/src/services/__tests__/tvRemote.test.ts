@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const dispatchSpatialNav = vi.fn();
-vi.mock('../spatialNavigation', () => ({ dispatchSpatialNav }));
+vi.mock('../spatialNavigation', () => ({ dispatchSpatialNav, isHeldTextField: () => false }));
 vi.mock('../controllerTextInput', () => ({ setNavSource: vi.fn() }));
+const addToast = vi.fn();
+vi.mock('../../stores/toastStore', () => ({ useToastStore: { getState: () => ({ addToast }) } }));
+vi.mock('../../i18n', () => ({ default: { t: (k: string) => k } }));
 
 type Handler = (e: unknown) => void;
 
@@ -23,6 +26,7 @@ async function install(userAgent: string) {
   const fakeWindow: Record<string, unknown> = {
     addEventListener: vi.fn(),
     dispatchEvent: vi.fn(),
+    setTimeout: (fn: () => void, ms: number) => setTimeout(fn, ms),
   };
   vi.stubGlobal('navigator', { userAgent });
   vi.stubGlobal('window', fakeWindow);
@@ -32,7 +36,8 @@ async function install(userAgent: string) {
   installTvRemote();
   const addListener = fakeWindow.addEventListener as ReturnType<typeof vi.fn>;
   const onKeyDown = addListener.mock.calls.find(([type]) => type === 'keydown')?.[1] as Handler | undefined;
-  return { fakeWindow, onKeyDown, dispatched: fakeWindow.dispatchEvent as ReturnType<typeof vi.fn> };
+  const onKeyUp = addListener.mock.calls.find(([type]) => type === 'keyup')?.[1] as Handler | undefined;
+  return { fakeWindow, onKeyDown, onKeyUp, dispatched: fakeWindow.dispatchEvent as ReturnType<typeof vi.fn> };
 }
 
 describe('tvRemote', () => {
@@ -84,5 +89,34 @@ describe('tvRemote', () => {
     expect(back()).toBe(true);
     expect(back()).toBe(false);
     expect(dispatchSpatialNav).toHaveBeenCalledWith('back');
+  });
+
+  it('stars a channel when OK is held, and selects on a short press', async () => {
+    vi.useFakeTimers();
+    try {
+      const click = vi.fn();
+      const star = { classList: { contains: () => false }, click };
+      const row = { querySelector: () => star };
+      const channel = { closest: () => row };
+      const { onKeyDown, onKeyUp } = await install('Mozilla/5.0 (Linux; Android 12; BRAVIA)');
+      vi.stubGlobal('document', { activeElement: channel });
+      vi.stubGlobal('HTMLTextAreaElement', class {});
+      vi.stubGlobal('HTMLInputElement', class {});
+
+      onKeyDown!(key('Enter'));
+      vi.advanceTimersByTime(600);
+      onKeyUp!(key('Enter'));
+      expect(click).toHaveBeenCalledTimes(1);
+      expect(dispatchSpatialNav).not.toHaveBeenCalled();
+      expect(addToast).toHaveBeenCalledWith('tvAddedToFavorites', 'success');
+
+      onKeyDown!(key('Enter'));
+      vi.advanceTimersByTime(100);
+      onKeyUp!(key('Enter'));
+      expect(click).toHaveBeenCalledTimes(1);
+      expect(dispatchSpatialNav).toHaveBeenCalledWith('select');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

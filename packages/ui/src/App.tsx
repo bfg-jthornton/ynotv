@@ -2086,6 +2086,20 @@ function useTmdbPresencePoster(
     }
   }, [vodInfo, handleStopRaw, setActiveView, playbackSourceView, jellyfinEnabled]);
 
+  // Without a picture-in-picture window (Android TV), a full-page section
+  // covers the video completely, so opening one stops playback instead of
+  // leaving the sound running behind it. The live guide and the home screen
+  // sit over the video and keep it.
+  const stopForViewRef = useRef(handleStop);
+  stopForViewRef.current = handleStop;
+  useEffect(() => {
+    if (supportsWindowPip || activeView === 'none' || activeView === 'guide') return;
+    if (!playing) return; // paused or stopped: nothing to hear
+    const target = activeView;
+    void stopForViewRef.current().then(() => setActiveView(target));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeView]);
+
   const returnToVodSeries = useCallback(async (info: import('./types/media').VodPlayInfo, completedDuration?: number) => {
     const series = info.seriesId ? await db.vodSeries.get(info.seriesId) : undefined;
     await handleStop(undefined, completedDuration);
@@ -6257,8 +6271,9 @@ function useTmdbPresencePoster(
                     if (guideTransparent) {
                       setGuideTransparent(false);
                       setCategoriesOpen(!categoriesHidden);
-                    } else {
-                      // LiveTV is open, close it entirely
+                    } else if (!isAndroid) {
+                      // LiveTV is open, close it entirely. On a TV the tab
+                      // stays a plain "go to Live TV": Back closes the guide.
                       setActiveView('none');
                       setCategoriesOpen(false);
                     }

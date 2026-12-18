@@ -269,6 +269,8 @@
     "searchTabUpcoming": "Upcoming EPG",
     "searching": "Searching…",
     "selectAChannel": "Select a channel",
+    "tvAddedToFavorites": "Added to Favorites",
+    "tvRemovedFromFavorites": "Removed from Favorites",
     "shiftHours": "Shift {{hours}}h",
     "showPlaylistName": "Show playlist name for each channel",
     "showSource": "Show Source",

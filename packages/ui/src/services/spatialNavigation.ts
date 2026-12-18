@@ -118,6 +118,21 @@ const INTERACTIVE_SELECTOR = [
 ].join(', ');
 
 let lastFocusedElement: HTMLElement | null = null;
+// Elements that opened the popups now on screen, newest last. When a popup
+// closes, the highlight returns to the control that opened it.
+const modalReturnStack: HTMLElement[] = [];
+
+function restoreModalReturnFocus(): boolean {
+  while (modalReturnStack.length) {
+    const el = modalReturnStack.pop()!;
+    const modal = getActiveModal();
+    if (el.isConnected && isElementVisible(el) && (!modal || modal.contains(el))) {
+      applyTvFocus(el);
+      return true;
+    }
+  }
+  return false;
+}
 // Last known position of the focused element (captured before any scroll
 // adjustments). Used to resume near the user's spot when the focused item is
 // virtualized out of the DOM mid-scroll, instead of snapping to the view start.
@@ -236,10 +251,28 @@ function modalZIndex(el: HTMLElement): number {
   return z;
 }
 
+// Popups whose wrapper is named "-overlay", "-backdrop" or "-dialog" (the Add
+// Source form, confirm dialogs...) count as modals when they actually cover
+// the screen as a fixed layer holding controls. Non-modal overlays (channel
+// info, loading veils) are small, not fixed, or have nothing to select.
+const POPUP_LAYER_SELECTOR = '[class*="-overlay"], [class*="-backdrop"], [class*="-dialog"]';
+
+function isPopupLayer(el: HTMLElement): boolean {
+  if (!Array.from(el.classList).some((c) => /-(overlay|backdrop|dialog)$/.test(c))) return false;
+  if (window.getComputedStyle(el).position !== 'fixed') return false;
+  const r = el.getBoundingClientRect();
+  if (r.width < window.innerWidth * 0.5 || r.height < window.innerHeight * 0.5) return false;
+  return el.querySelector(INTERACTIVE_SELECTOR) !== null;
+}
+
 function getOpenModals(): HTMLElement[] {
   // Newest-first DOM order (portals append in mount order).
-  return Array.from(document.querySelectorAll<HTMLElement>(`${MODAL_SELECTOR}, [class*="-modal"]`))
-    .filter(isModalElement)
+  const modals = Array.from(document.querySelectorAll<HTMLElement>(`${MODAL_SELECTOR}, [class*="-modal"]`))
+    .filter(isModalElement);
+  const layers = Array.from(document.querySelectorAll<HTMLElement>(POPUP_LAYER_SELECTOR))
+    .filter((el) => !modals.includes(el) && isPopupLayer(el));
+  return [...modals, ...layers]
+    .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
     .reverse()
     .filter(isElementVisible);
 }
@@ -254,12 +287,50 @@ export function getActiveModal(): HTMLElement | null {
   return modals[0];
 }
 
+// A checkbox setting is navigated as one row: the row takes the highlight and
+// OK toggles it. The row is the largest ancestor that holds no other control,
+// stopping at section and panel containers. Many checkboxes are hidden behind
+// a styled switch, so without this they could not be reached at all.
+const ROW_STOP_SELECTOR =
+  '.settings-section, .settings-tab-content, .settings-content, .settings-panel, form, table, [class*="-modal"], [class*="-overlay"], body';
+const CONTROL_SELECTOR = 'input, select, button, textarea, a[href]';
+const rowCheckbox = new WeakMap<HTMLElement, HTMLInputElement>();
+
+function checkboxRowFor(cb: HTMLInputElement): HTMLElement | null {
+  let row: HTMLElement | null = null;
+  let node = cb.parentElement;
+  while (node && !node.matches(ROW_STOP_SELECTOR)) {
+    if (node.querySelectorAll(CONTROL_SELECTOR).length > 1) break;
+    row = node;
+    node = node.parentElement;
+  }
+  return row;
+}
+
+function withCheckboxRows(root: HTMLElement, elements: HTMLElement[]): HTMLElement[] {
+  const result = elements.filter((el) => !(el instanceof HTMLInputElement && el.type === 'checkbox'));
+  const seen = new Set(result);
+  root.querySelectorAll<HTMLInputElement>('input[type="checkbox"]').forEach((cb) => {
+    if (cb.disabled) return;
+    const row = checkboxRowFor(cb);
+    const target = row ?? cb;
+    if (seen.has(target)) return;
+    if (row) {
+      row.setAttribute('data-tv-row', '');
+      rowCheckbox.set(row, cb);
+    }
+    seen.add(target);
+    result.push(target);
+  });
+  return result;
+}
+
 function getFocusCandidates(): HTMLElement[] {
   // If a modal or popup is open, trap spatial navigation within the modal
   const openModal = getActiveModal();
   const root = openModal ? openModal : document.body;
 
-  const rawElements = Array.from(root.querySelectorAll<HTMLElement>(INTERACTIVE_SELECTOR));
+  const rawElements = withCheckboxRows(root, Array.from(root.querySelectorAll<HTMLElement>(INTERACTIVE_SELECTOR)));
   return rawElements.filter((el) => {
     if (!isElementVisible(el)) return false;
 
@@ -275,8 +346,11 @@ function getFocusCandidates(): HTMLElement[] {
       return false;
     }
 
+    // (Setting rows can overflow from a hidden help tooltip and carry the
+    // tabindex applyTvFocus adds, but they are targets, not scrollers.)
     const isScrollContainer =
-      el.scrollHeight > el.clientHeight + 4 || el.scrollWidth > el.clientWidth + 4;
+      !el.hasAttribute('data-tv-row') &&
+      (el.scrollHeight > el.clientHeight + 4 || el.scrollWidth > el.clientWidth + 4);
     if (
       isScrollContainer &&
       el.tagName !== 'BUTTON' &&
@@ -924,6 +998,7 @@ export function moveSpatialFocus(dir: SpatialDir): boolean {
   // (e.g. after scrolling with the right thumbstick or mouse wheel):
   // Land immediately on the visible content items in the current viewable section!
   if (!current || !isCurrentVisible) {
+    if (restoreModalReturnFocus()) return true;
     const visibleContent = candidates.filter((c) => {
       if (isRailOrChrome(c)) return false;
       const r = c.getBoundingClientRect();
@@ -1137,6 +1212,13 @@ export function moveSpatialFocus(dir: SpatialDir): boolean {
         break;
     }
 
+    // An item directly above or below is aligned however wide it is: a
+    // full-width setting row has its center far from a small tab, which made
+    // a narrow sidebar entry look nearer.
+    if ((dir === 'up' || dir === 'down') && rect.left < curRect.right && rect.right > curRect.left) {
+      secondary = 0;
+    }
+
     if (!valid) continue;
 
     // Vertical navigation from the Live TV channel column must stay in that
@@ -1150,6 +1232,31 @@ export function moveSpatialFocus(dir: SpatialDir): boolean {
 
     // Weight primary direction over orthogonal deviation
     let score = primary + secondary * 2.5;
+
+    // 0a. Entering the Settings sidebar from the page lands on the open
+    // section, not whichever entry happens to sit on the same row.
+    if (dir === 'left' && !current.closest('.settings-sidebar') && cand.closest('.settings-sidebar')) {
+      if (cand.classList.contains('active')) score -= 5000;
+    }
+
+    // 0b. Leaving the Settings sidebar enters the page at its top: the open
+    // sub-tab when there are sub-tabs, otherwise the highest item.
+    if (dir === 'right' && current.closest('.settings-sidebar')) {
+      if (!cand.closest('.settings-content')) continue;
+      score = rect.top - 50000 - (cand.matches('.settings-tab.active') ? 50000 : 0);
+    }
+
+    // 0. Left/Right stays on the current row while that row has a target,
+    // even a distant one (e.g. past disabled buttons to "Add Playlist"),
+    // instead of jumping to a nearer item on another row.
+    if (
+      (dir === 'left' || dir === 'right') &&
+      rect.top < curRect.bottom - 2 &&
+      rect.bottom > curRect.top + 2 &&
+      !(current.closest('.settings-sidebar') && cand.closest('.settings-content'))
+    ) {
+      score -= 1000;
+    }
 
     // 1. If moving Right from Favorite button, strongly favor its own channel info
     if (dir === 'right' && isFavoriteBtn && cand.classList.contains('guide-channel-info')) {
@@ -1270,8 +1377,8 @@ export function moveSpatialFocus(dir: SpatialDir): boolean {
     // 13. Up/down never enters the sidebar/category strip/alphabet rail from posters
     if (
       (dir === 'up' || dir === 'down') &&
-      !current.closest('.vertical-sidebar, .category-strip') &&
-      cand.closest('.vertical-sidebar, .category-strip, .alphabet-rail')
+      !current.closest('.vertical-sidebar, .category-strip, .settings-sidebar') &&
+      cand.closest('.vertical-sidebar, .category-strip, .alphabet-rail, .settings-sidebar')
     ) {
       continue;
     }
@@ -1368,6 +1475,11 @@ export function dispatchSpatialNav(action: SpatialDir | 'select' | 'back'): bool
   if (action === 'select') {
     const active = (document.activeElement as HTMLElement | null) || lastFocusedElement;
     if (active && active !== document.body) {
+      const rowCb = active.hasAttribute('data-tv-row') ? rowCheckbox.get(active) : undefined;
+      if (rowCb && rowCb.isConnected) {
+        rowCb.click();
+        return true;
+      }
       let actionable: HTMLElement = active;
 
       // 1. If active is a sortable wrapper div, resolve to the inner button.
@@ -1471,8 +1583,14 @@ export function dispatchSpatialNav(action: SpatialDir | 'select' | 'back'): bool
         if (getOpenModals().length > openModalsBeforeClick) {
           const modal = getActiveModal();
           if (modal) {
-            const first = Array.from(modal.querySelectorAll<HTMLElement>(INTERACTIVE_SELECTOR)).find(isElementVisible);
+            // Settings opens on its current section in the sidebar rather than
+            // the first control in the header (the Language picker).
+            const openSection = modal.querySelector<HTMLElement>('.settings-nav-item.active');
+            const first =
+              (openSection && isElementVisible(openSection) ? openSection : null) ??
+              Array.from(modal.querySelectorAll<HTMLElement>(INTERACTIVE_SELECTOR)).find(isElementVisible);
             if (first) {
+              modalReturnStack.push(active);
               applyTvFocus(first);
               return;
             }
@@ -1504,6 +1622,21 @@ export function dispatchSpatialNav(action: SpatialDir | 'select' | 'back'): bool
       );
       if (modalClose && isElementVisible(modalClose)) {
         modalClose.click();
+        setTimeout(restoreModalReturnFocus, 120);
+        return true;
+      }
+      // Popup layers (Add Source form, confirm dialogs) close with their
+      // Cancel/Close button, or else with Escape like the keyboard.
+      if (isPopupLayer(openModal)) {
+        const cancel = Array.from(openModal.querySelectorAll<HTMLElement>('button')).find(
+          (b) => isElementVisible(b) && /^(cancel|close|✕|×)$/i.test((b.textContent || b.getAttribute('aria-label') || '').trim())
+        );
+        if (cancel) {
+          cancel.click();
+        } else {
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        }
+        setTimeout(restoreModalReturnFocus, 120);
         return true;
       }
     }
@@ -1522,6 +1655,9 @@ export function dispatchSpatialNav(action: SpatialDir | 'select' | 'back'): bool
     // the app; the desktop window never closes.
     const detail = { view: 'back', handled: true };
     window.dispatchEvent(new CustomEvent('ynotv:navigate-view', { detail }));
+    // The router may have closed a panel such as Settings; put the highlight
+    // back on the control that opened it.
+    if (openModal) setTimeout(restoreModalReturnFocus, 150);
     return detail.handled;
   }
 

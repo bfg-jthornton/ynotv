@@ -159,3 +159,13 @@ body.tv-nav-active .epg-container,
 body.tv-nav-active .channel-panel {
   scroll-behavior: smooth;
 }
+
+/* A whole setting row (label, description and its toggle) when TV focused.
+   See checkboxRowFor in spatialNavigation.ts. */
+body.tv-nav-active [data-tv-row].tv-focused,
+body.tv-nav-active [data-tv-row]:focus {
+  outline: 2px solid #38bdf8 !important;
+  outline-offset: 6px !important;
+  background: rgba(56, 189, 248, 0.12) !important;
+  border-radius: 8px;
+}

@@ -1411,6 +1411,22 @@ async fn mpv_resume<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
     }
 }
 
+/// Quit from the app's own Exit button. Android TV has no window to close, so
+/// this stops playback and ends the app there. Desktop builds close through
+/// the window instead, which keeps the tray and window-size handling.
+#[tauri::command]
+async fn exit_app<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        mpv_core::exit_app(&app).await
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Err("exit_app is only used on Android; close the window instead".into())
+    }
+}
+
 #[tauri::command]
 async fn mpv_stop<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
     #[cfg(target_os = "macos")]
@@ -5816,6 +5832,7 @@ pub fn run() {
             mpv_pause,
             mpv_resume,
             mpv_stop,
+            exit_app,
             mpv_set_volume,
             mpv_seek,
             mpv_cycle_audio,

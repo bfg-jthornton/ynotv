@@ -397,6 +397,19 @@ class ExoPlayerPlugin(private val activity: Activity) : Plugin(activity) {
     }
   }
 
+  /** Exit button: close the app fully rather than leaving it in the background. */
+  @Command
+  fun exitApp(invoke: Invoke) {
+    onUi(invoke) {
+      releasePlayer()
+      activity.finishAndRemoveTask()
+      // End the process too, so the next launch starts clean instead of
+      // reattaching a new activity to the old Rust runtime.
+      activity.window.decorView.postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 300)
+      null
+    }
+  }
+
   @Command
   fun stop(invoke: Invoke) {
     onUi(invoke) {

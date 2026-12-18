@@ -1,0 +1,79 @@
+/* ==========================================================================
+   ANDROID TV (html.platform-android, set in services/androidPerformance.ts)
+   The page is about 960px wide on a TV, so the desktop top bar (a centered
+   glass pill plus window buttons) overlapped itself. Here it is plain text:
+   sections on the left, search and icons on the right, then Exit.
+   !important is needed to beat the theme sheets loaded at runtime.
+   ========================================================================== */
+
+html.platform-android .title-bar-spacer {
+  display: none !important;
+}
+
+html.platform-android .title-bar-content {
+  position: static !important;
+  left: auto !important;
+  transform: none !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  margin-left: 12px !important;
+}
+
+html.platform-android .title-bar-unified {
+  width: 100% !important;
+  background: none !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html.platform-android .title-bar .unified-divider {
+  display: none !important;
+}
+
+html.platform-android .title-bar-segmented {
+  flex: 0 0 auto !important;
+  gap: 4px !important;
+  background: none !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+/* Plain text tabs. Focus keeps its own highlight (spatialNavigation.css), so
+   only the unfocused look is flattened here. */
+html.platform-android .title-bar .segmented-btn:not(:focus):not(.tv-focused) {
+  background: none !important;
+  border: none !important;
+  box-shadow: none !important;
+  filter: none !important;
+}
+
+html.platform-android .title-bar .segmented-btn {
+  flex: 0 0 auto !important;
+  border-radius: 0 !important;
+}
+
+/* The open section: accent text with an underline instead of a pill. */
+html.platform-android .title-bar .segmented-btn.active:not(:focus):not(.tv-focused) {
+  color: var(--accent-color, #38bdf8) !important;
+  box-shadow: inset 0 -2px 0 var(--accent-color, #38bdf8) !important;
+}
+
+html.platform-android .title-bar-search-integrated {
+  margin-left: auto !important;
+}
+
+html.platform-android .title-bar .tv-exit-btn {
+  margin-left: 4px;
+}
+
+/* Disable transitions on a TV turns off every UI transition, not only the
+   guide's: on older TV chips each fade or slide costs visible lag. Keyframe
+   animations (loading spinners) are left running. */
+html.platform-android.disable-epg-transitions *,
+html.platform-android.disable-epg-transitions *::before,
+html.platform-android.disable-epg-transitions *::after {
+  transition: none !important;
+}

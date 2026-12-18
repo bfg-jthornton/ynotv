@@ -26,6 +26,7 @@ import { useSportsSettingsStore } from './stores/sportsSettingsStore';
 // reduceEffectsWhileScrolling setting from the store at event time.
 import './utils/scrollTurbo';
 import { installTvRemote } from './services/tvRemote';
+import { installAndroidPerformanceProfile } from './services/androidPerformance';
 
 // Must run before any component mounts: a localStorage write that exceeds the
 // WebView2 quota must never crash the (transparent) window.
@@ -38,6 +39,10 @@ installTvRemote();
 // from localStorage for first paint; this reconciles the authoritative values
 // from the Tauri store in the background — exactly once per run).
 ensureSettingsHydration();
+
+// Android TV: mark the page for TV-only styles and, on the first launch of an
+// older or low-memory TV, turn on the Optimization switches.
+installAndroidPerformanceProfile();
 
 // Load the Local VOD library from SQLite at boot (migrating the legacy
 // localStorage copy). The library is stored in the SQLite app_kv table — not

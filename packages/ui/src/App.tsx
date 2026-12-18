@@ -126,6 +126,7 @@ import { MultiviewLayout } from './components/MultiviewLayout/MultiviewLayout';
 import { LayoutPicker } from './components/LayoutPicker/LayoutPicker';
 import './styles/themes.css';
 import './styles/ModernThemeBase.css'; // Modern UI shared base (fonts, keyframes, unscoped rules)
+import './styles/AndroidTv.css'; // Android TV only (html.platform-android)
 // ModernV2.css / ModernV3.css / light-theme-overrides.css are loaded at runtime by applyUiDesign()
 // so each UI design version only downloads the CSS it needs.
 import { useTimeshift } from './hooks/useTimeshift';
@@ -6513,8 +6514,8 @@ function useTmdbPresencePoster(
           </button>
         )}
 
-        {/* Google Cast Button */}
-        {!navHiddenTabs.includes('cast') && (
+        {/* Google Cast Button (not on Android TV: the TV is the screen) */}
+        {!isAndroid && !navHiddenTabs.includes('cast') && (
           <CastButton castEnabled={castEnabled} onCastCurrentStream={castCurrentMedia} onCastEnabledChange={setCastEnabled} />
         )}
 
@@ -6535,6 +6536,8 @@ function useTmdbPresencePoster(
         </button>
 
         <div className="window-controls">
+          {/* Android TV has no window to minimize or resize; the X is its Exit. */}
+          {!isAndroid && (<>
           <button onClick={handleMinimize} title={i18n.t('common:minimize')} aria-label={i18n.t('common:minimize')}>
             <svg className="window-control-icon" viewBox="0 0 12 12" aria-hidden="true">
               <path d="M1 6.5h10" />
@@ -6555,7 +6558,8 @@ function useTmdbPresencePoster(
               </svg>
             )}
           </button>
-          <button onClick={handleClose} className="close" title={i18n.t('common:close')} aria-label={i18n.t('common:close')}>
+          </>)}
+          <button onClick={handleClose} className={isAndroid ? 'close tv-exit-btn' : 'close'} title={i18n.t('common:close')} aria-label={i18n.t('common:close')}>
             <svg className="window-control-icon" viewBox="0 0 12 12" aria-hidden="true">
               <path d="m1.5 1.5 9 9m0-9-9 9" />
             </svg>

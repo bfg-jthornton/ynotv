@@ -114,7 +114,9 @@ body.tv-nav-active .segmented-btn:focus,
 body.tv-nav-active .section-btn:focus,
 body.tv-nav-active .title-bar-settings-btn:focus,
 body.tv-nav-active .title-bar-calendar-btn:focus,
-body.tv-nav-active .title-bar-advanced-search-btn:focus {
+body.tv-nav-active .title-bar-advanced-search-btn:focus,
+body.tv-nav-active .title-bar .tv-exit-btn.tv-focused,
+body.tv-nav-active .title-bar .tv-exit-btn:focus {
   outline: 2px solid #38bdf8 !important;
   outline-offset: 2px !important;
   background: rgba(56, 189, 248, 0.2) !important;

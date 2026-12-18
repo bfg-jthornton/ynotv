@@ -11,6 +11,7 @@ import i18n, { translateNativeError } from '../i18n';
 import { useSettingsStore } from '../stores/settingsStore';
 import { setSubtitleIntent } from '../utils/subtitleIntent';
 import { setAddonSubtitleTraceEnabled } from './addonSubtitleLog';
+import { isAndroid } from '../utils/platform';
 
 // Store instance for Tauri
 let store: Store | null = null;
@@ -1031,6 +1032,23 @@ export const Bridge = {
 
     async close() {
         console.log('[Bridge] close called');
+        if (isAndroid) {
+            // A TV app has no window to close: save the same state the
+            // close-requested listener saves, then stop playback and quit.
+            if (onAppCloseCallback) {
+                try {
+                    await onAppCloseCallback();
+                } catch (err) {
+                    console.error('[Bridge] Error during onAppCloseCallback:', err);
+                }
+            }
+            try {
+                await flushDebouncedSettings();
+            } catch (err) {
+                console.error('[Bridge] Failed to flush debounced settings on exit:', err);
+            }
+            return invoke('exit_app');
+        }
         const appWindow = getCurrentWindow();
         return appWindow.close();
     },

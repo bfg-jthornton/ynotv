@@ -19,6 +19,10 @@ When a check fails, review the listed files. For example, to inspect a clock cha
 git diff origin/local/ynotv-with-my-updates origin/android-tv -- packages/ui/src/components/PlayerClock.tsx
 ```
 
+Sync features, not code. Viewer-facing features such as the player clock,
+episode autoplay and subtitle defaults should behave the same on both
+platforms. Each branch keeps its own platform code.
+
 * For a shared feature, bring the relevant commits to the other branch, test
   both versions and push. Prefer a shared implementation where practical.
 * For an intentional difference, such as the Android video player, check that

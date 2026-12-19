@@ -43,7 +43,7 @@ html.platform-android .title-bar-segmented {
 
 /* Plain text tabs. Focus keeps its own highlight (spatialNavigation.css), so
    only the unfocused look is flattened here. */
-html.platform-android .title-bar .segmented-btn:not(:focus):not(.tv-focused) {
+html.platform-android .title-bar .segmented-btn:not(:focus):not(.tv-focused):not(.active) {
   background: none !important;
   border: none !important;
   box-shadow: none !important;
@@ -55,18 +55,8 @@ html.platform-android .title-bar .segmented-btn {
   border-radius: 0 !important;
 }
 
-/* The open section: accent text with an underline instead of a pill. */
-html.platform-android .title-bar .segmented-btn.active:not(:focus):not(.tv-focused) {
-  color: var(--accent-color, #38bdf8) !important;
-  box-shadow: inset 0 -2px 0 var(--accent-color, #38bdf8) !important;
-}
-
 html.platform-android .title-bar-search-integrated {
   margin-left: auto !important;
-}
-
-html.platform-android .title-bar .tv-exit-btn {
-  margin-left: 4px;
 }
 
 /* Disable transitions on a TV turns off every UI transition, not only the
@@ -253,66 +243,56 @@ html.platform-android .series-detail__back {
 }
 
 /* --------------------------------------------------------------------------
-   Remote highlight on a TV: one calm, TV-style look instead of a glowing
-   browser outline on everything. Buttons fill white with dark text, posters
-   and cards grow a little with a white edge, list rows get a soft band.
-   No large blurred glows (slow to draw on TV chips) and no slow animations.
+   Remote highlight on a TV. The item under the remote gets a plain white
+   underline; the chosen item (open tab, picked category, playing channel)
+   keeps a blue one. Lists and sidebars use a bar on the left instead. Nothing
+   fills, grows, glows or animates: a single bar is the cheapest thing a TV
+   can redraw, so moving along a row keeps up with the remote.
    -------------------------------------------------------------------------- */
-html.platform-android body.tv-nav-active :is(.tv-focused, :focus-visible),
-html.platform-android body.tv-nav-active *:focus-visible {
-  outline: none !important;
-  box-shadow: 0 0 0 3px #f8fafc !important;
-  transition: transform 0.08s ease-out, background-color 0.08s linear !important;
+html.platform-android {
+  --tv-cursor: #ffffff;
+  --tv-picked: #3b8eff;
 }
 
-/* Buttons and tabs: solid white with dark text and icons. */
-html.platform-android body.tv-nav-active button:is(.tv-focused, :focus-visible):not([class*="card"]):not([class*="tile"]):not(:has(img)):not(.vertical-sidebar__item):not(.settings-nav-item):not(.category-item):not(.category-list-bar),
-html.platform-android body.tv-nav-active a:is(.tv-focused, :focus-visible):not([class*="card"]):not([class*="tile"]):not(:has(img)),
-html.platform-android body.tv-nav-active [role="button"]:is(.tv-focused, :focus-visible):not(.guide-preview-video):not([class*="card"]):not([class*="tile"]):not(:has(img)),
-html.platform-android body.tv-nav-active .segmented-btn:is(.tv-focused, :focus-visible),
-html.platform-android body.tv-nav-active .settings-tab:is(.tv-focused, :focus-visible),
-html.platform-android body.tv-nav-active .settings-tab-btn:is(.tv-focused, :focus-visible) {
-  background: #f8fafc !important;
-  color: #0b0e14 !important;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5) !important;
-  border-color: transparent !important;
-  transform: scale(1.06);
-}
-html.platform-android body.tv-nav-active button:is(.tv-focused, :focus-visible):not([class*="card"]):not([class*="tile"]):not(:has(img)):not(.vertical-sidebar__item):not(.settings-nav-item):not(.category-item):not(.category-list-bar) *,
-html.platform-android body.tv-nav-active .segmented-btn:is(.tv-focused, :focus-visible) * {
-  color: #0b0e14 !important;
-}
-
-/* List rows (channels, categories, Settings sections and rows): a soft band. */
-html.platform-android body.tv-nav-active .guide-channel-info:is(.tv-focused, :focus-visible),
-html.platform-android body.tv-nav-active .guide-channel-item:is(.tv-focused, :focus-visible),
-html.platform-android body.tv-nav-active .category-item:is(.tv-focused, :focus-visible),
-html.platform-android body.tv-nav-active .category-list-bar:is(.tv-focused, :focus-visible),
-html.platform-android body.tv-nav-active .settings-nav-item:is(.tv-focused, :focus-visible),
-html.platform-android body.tv-nav-active .vertical-sidebar__item:is(.tv-focused, :focus-visible),
-html.platform-android body.tv-nav-active [data-tv-row]:is(.tv-focused, :focus-visible) {
+html.platform-android body.tv-nav-active :is(.tv-focused, :focus-visible) {
   outline: none !important;
-  background: rgba(248, 250, 252, 0.16) !important;
-  box-shadow: inset 4px 0 0 #f8fafc !important;
-  color: #ffffff !important;
+  box-shadow: inset 0 -3px 0 var(--tv-cursor) !important;
+  transition: none !important;
   transform: none !important;
+  animation: none !important;
 }
-html.platform-android body.tv-nav-active .settings-nav-item:is(.tv-focused, :focus-visible) *,
-html.platform-android body.tv-nav-active .vertical-sidebar__item:is(.tv-focused, :focus-visible) *,
-html.platform-android body.tv-nav-active .category-item:is(.tv-focused, :focus-visible) * {
+
+/* The desktop's blue focus tint stays off: the line is the whole highlight. */
+html.platform-android body.tv-nav-active .segmented-btn:is(.tv-focused, :focus-visible, :focus),
+html.platform-android body.tv-nav-active .section-btn:is(.tv-focused, :focus-visible, :focus),
+html.platform-android body.tv-nav-active .title-bar-calendar-btn:is(.tv-focused, :focus-visible, :focus),
+html.platform-android body.tv-nav-active .title-bar-advanced-search-btn:is(.tv-focused, :focus-visible, :focus),
+html.platform-android body.tv-nav-active .alphabet-rail__letter:is(.tv-focused, :focus-visible, :focus),
+html.platform-android body.tv-nav-active .settings-tab:is(.tv-focused, :focus-visible, :focus),
+html.platform-android body.tv-nav-active .settings-tab-btn:is(.tv-focused, :focus-visible, :focus),
+html.platform-android body.tv-nav-active .mapping-select:is(.tv-focused, :focus-visible, :focus) {
+  background: none !important;
+  outline: none !important;
   color: #ffffff !important;
 }
 
-/* Programme blocks in the guide: a lighter block, no glow. */
-html.platform-android body.tv-nav-active .program-block:is(.tv-focused, :focus-visible),
-html.platform-android body.tv-nav-active .epg-program-block:is(.tv-focused, :focus-visible) {
+html.platform-android body.tv-nav-active .program-block:is(.tv-focused, :focus-visible, :focus),
+html.platform-android body.tv-nav-active .epg-program-block:is(.tv-focused, :focus-visible, :focus) {
+  background: var(--prog-bg, rgba(255, 255, 255, 0.04)) !important;
   outline: none !important;
-  background: rgba(248, 250, 252, 0.22) !important;
-  box-shadow: inset 0 0 0 2px #f8fafc !important;
-  transform: none !important;
+  box-shadow: inset 0 -3px 0 var(--tv-cursor) !important;
 }
 
-/* Posters and cards: grow a little with a white edge. */
+/* Chosen: the open section and Settings tab. */
+html.platform-android body .title-bar .segmented-btn.active,
+html.platform-android body .settings-tab.active,
+html.platform-android body .settings-tab-btn.active {
+  color: #ffffff !important;
+  background: none !important;
+  box-shadow: inset 0 -3px 0 var(--tv-picked) !important;
+}
+
+/* Posters and cards: the line sits just under the picture. */
 html.platform-android body.tv-nav-active .media-card:is(.tv-focused, :focus-visible),
 html.platform-android body.tv-nav-active .channel-card:is(.tv-focused, :focus-visible),
 html.platform-android body.tv-nav-active .movie-card:is(.tv-focused, :focus-visible),
@@ -330,34 +310,50 @@ html.platform-android body.tv-nav-active .nuvio-cw-card:is(.tv-focused, :focus-v
 html.platform-android body.tv-nav-active .nuvio-folder-card:is(.tv-focused, :focus-visible),
 html.platform-android body.tv-nav-active .nuvio-service-tile-btn:is(.tv-focused, :focus-visible),
 html.platform-android body.tv-nav-active .stremio-service-tile-btn:is(.tv-focused, :focus-visible),
+html.platform-android body.tv-nav-active .widget-card:is(.tv-focused, :focus-visible),
+html.platform-android body.tv-nav-active .series-detail__episode-card:is(.tv-focused, :focus-visible),
 html.platform-android body.tv-nav-active [class*="tile"]:is(.tv-focused, :focus-visible),
-html.platform-android body.tv-nav-active button:is(.tv-focused, :focus-visible):has(img),
-html.platform-android body.tv-nav-active .widget-card:is(.tv-focused, :focus-visible) {
-  /* Drawn inside the card, so a grid's edge never clips it. */
-  outline: 3px solid #f8fafc !important;
-  outline-offset: -3px !important;
-  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.55) !important;
-  border-radius: 8px !important;
+html.platform-android body.tv-nav-active button:has(img):is(.tv-focused, :focus-visible) {
+  box-shadow: 0 5px 0 -1px var(--tv-cursor) !important;
 }
 
-/* In a scrolling row there is room to grow it a little too. */
-html.platform-android body.tv-nav-active .carousel__track :is(.tv-focused, :focus-visible) {
-  transform: scale(1.06) !important;
+/* Lists and sidebars: a thick bar on the left. White under the remote,
+   blue on the chosen row, no fill either way so the text stays readable. */
+html.platform-android body .category-item.selected,
+html.platform-android body .category-list-bar.selected,
+html.platform-android body .vertical-sidebar__item.active,
+html.platform-android body .settings-nav-item.active,
+html.platform-android body .guide-channel-row.currently-playing .guide-channel-info {
+  background: none !important;
+  color: #ffffff !important;
+  box-shadow: inset 5px 0 0 var(--tv-picked) !important;
 }
 
-/* The guide picture: a white frame, nothing over the video. */
+html.platform-android body.tv-nav-active .category-item:is(.tv-focused, :focus-visible),
+html.platform-android body.tv-nav-active .category-list-bar:is(.tv-focused, :focus-visible),
+html.platform-android body.tv-nav-active .vertical-sidebar__item:is(.tv-focused, :focus-visible),
+html.platform-android body.tv-nav-active .settings-nav-item:is(.tv-focused, :focus-visible),
+html.platform-android body.tv-nav-active .guide-channel-info:is(.tv-focused, :focus-visible),
+html.platform-android body.tv-nav-active .guide-channel-item:is(.tv-focused, :focus-visible),
+html.platform-android body.tv-nav-active [data-tv-row]:is(.tv-focused, :focus-visible),
+html.platform-android body.tv-nav-active .tv-profile-item:is(.tv-focused, :focus-visible) {
+  background: none !important;
+  color: #ffffff !important;
+  box-shadow: inset 5px 0 0 var(--tv-cursor) !important;
+}
+
+html.platform-android body.tv-nav-active .category-item.selected:is(.tv-focused, :focus-visible),
+html.platform-android body.tv-nav-active .category-list-bar.selected:is(.tv-focused, :focus-visible),
+html.platform-android body.tv-nav-active .vertical-sidebar__item.active:is(.tv-focused, :focus-visible),
+html.platform-android body.tv-nav-active .settings-nav-item.active:is(.tv-focused, :focus-visible),
+html.platform-android body.tv-nav-active .guide-channel-row.currently-playing .guide-channel-info:is(.tv-focused, :focus-visible) {
+  box-shadow: inset 5px 0 0 var(--tv-picked) !important;
+}
+
+/* The guide picture: the line runs along its bottom edge, nothing over the video. */
 html.platform-android body.tv-nav-active .guide-preview-video:is(.tv-focused, :focus-visible) {
   background: transparent !important;
-  box-shadow: inset 0 0 0 4px #f8fafc !important;
-}
-
-/* Fields and pickers: a white ring. */
-html.platform-android body.tv-nav-active input:is(.tv-focused, :focus-visible),
-html.platform-android body.tv-nav-active select:is(.tv-focused, :focus-visible),
-html.platform-android body.tv-nav-active textarea:is(.tv-focused, :focus-visible) {
-  background: rgba(248, 250, 252, 0.1) !important;
-  box-shadow: 0 0 0 3px #f8fafc !important;
-  color: #ffffff !important;
+  box-shadow: inset 0 -4px 0 var(--tv-cursor) !important;
 }
 
 /* Jump, don't glide: smooth scrolling lags behind the highlight on a TV. */
@@ -365,8 +361,8 @@ html.platform-android body.tv-nav-active * {
   scroll-behavior: auto !important;
 }
 
-/* Rows leave room for a grown poster. */
-html.platform-android .carousel__track { padding-block: 16px !important; padding-inline: 12px !important; }
+/* Rows leave room under the posters for the line. */
+html.platform-android .carousel__track { padding-block: 4px 10px !important; }
 
 /* Poster size is set with a mouse slider on the desktop; a TV keeps it. */
 html.platform-android .poster-size-slider {
@@ -399,4 +395,78 @@ html.platform-android .guide-program-title {
 /* Row arrows are for a mouse; the remote scrolls a row by moving along it. */
 html.platform-android .carousel__nav-btn {
   display: none !important;
+}
+
+/* --------------------------------------------------------------------------
+   Type on a TV: one light, narrow face (Roboto Condensed Light, in the spirit
+   of News Gothic) at sizes readable from the sofa. Bold stays a step up
+   (regular), never heavy.
+   -------------------------------------------------------------------------- */
+html.platform-android,
+html.platform-android body,
+html.platform-android body :is(div, span, p, a, button, input, select, textarea, label, h1, h2, h3, h4, h5, h6, li, td, th) {
+  font-family: 'Roboto Condensed', 'sans-serif-condensed', 'Arial Narrow', sans-serif !important;
+  letter-spacing: 0.01em;
+}
+html.platform-android body {
+  font-weight: 300;
+  -webkit-font-smoothing: antialiased;
+}
+
+html.platform-android body b,
+html.platform-android body strong,
+html.platform-android body h1,
+html.platform-android body h2,
+html.platform-android body h3,
+html.platform-android body h4,
+html.platform-android body h5,
+html.platform-android body h6,
+html.platform-android body [class*="title"],
+html.platform-android body [class*="name"] {
+  font-weight: 400 !important;
+}
+
+/* Top bar: words only, larger. */
+html.platform-android .title-bar .segmented-btn svg {
+  display: none !important;
+}
+html.platform-android .title-bar .segmented-btn {
+  font-size: 21px !important;
+  font-weight: 300 !important;
+  padding: 6px 12px !important;
+  height: auto !important;
+  color: rgba(255, 255, 255, 0.72) !important;
+}
+
+html.platform-android .title-bar .segmented-btn.active,
+html.platform-android .title-bar .segmented-btn.tv-focused,
+html.platform-android .title-bar .segmented-btn:focus-visible {
+  color: #ffffff !important;
+}
+html.platform-android .title-bar-search-input {
+  font-size: 17px !important;
+}
+
+/* Guide, sidebars and Settings a size up. */
+html.platform-android .guide-channel-name,
+html.platform-android .guide-channel-row .channel-name {
+  font-size: 18px !important;
+}
+
+html.platform-android .program-block .program-title,
+html.platform-android .program-block .program-block-title {
+  font-size: 17px !important;
+}
+
+html.platform-android .category-item,
+html.platform-android .vertical-sidebar__item,
+html.platform-android .settings-nav-item {
+  font-size: 18px !important;
+}
+
+html.platform-android .media-card__title,
+html.platform-android .vod-card__title,
+html.platform-android .movie-card__title,
+html.platform-android .series-card__title {
+  font-size: 16px !important;
 }

@@ -19,7 +19,9 @@ When a check fails, review the listed files. For example, to inspect a clock cha
 git diff origin/local/ynotv-with-my-updates origin/android-tv -- packages/ui/src/components/PlayerClock.tsx
 ```
 
-Features always stay in sync. Viewer-facing features such as the player
+Features always stay in sync; look and feel does not. The list of features on
+each platform, and the rule for telling the two apart, is in
+[platform-features.md](platform-features.md). Viewer-facing features such as the player
 clock, episode autoplay and subtitle defaults behave the same on both
 platforms. Share code wherever it works well on both, fencing platform
 details with `utils/platform.ts` or Rust `cfg` attributes. Keep code

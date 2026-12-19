@@ -1,0 +1,65 @@
+/* Android TV profile button and its menu (TvProfileMenu.tsx). */
+.tv-profile-btn {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  margin: 0 14px 0 6px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.tv-profile-btn svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+/* The circle has no underline under the remote: it fills white instead. */
+html.platform-android body.tv-nav-active .tv-profile-btn:is(.tv-focused, :focus-visible),
+html.platform-android .tv-profile-btn.active {
+  background: #ffffff !important;
+  color: #0b0e14 !important;
+  box-shadow: none !important;
+}
+
+/* Covers the screen so the remote stays inside the menu until it closes. */
+.tv-profile-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  background: transparent;
+}
+
+.tv-profile-menu {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 56px);
+  right: 14px;
+  min-width: 200px;
+  padding: 8px 0;
+  border-radius: 10px;
+  background: #151a24;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+  display: flex;
+  flex-direction: column;
+}
+
+.tv-profile-item {
+  padding: 12px 22px;
+  border: none;
+  background: none;
+  color: #e8ecf3;
+  font: inherit;
+  font-size: 20px;
+  text-align: left;
+  cursor: pointer;
+}

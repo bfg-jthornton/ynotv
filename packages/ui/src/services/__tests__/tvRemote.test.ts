@@ -119,4 +119,24 @@ describe('tvRemote', () => {
       vi.useRealTimers();
     }
   });
+
+  it('lets the app run a held OK and hand over Stop', async () => {
+    const click = vi.fn();
+    const star = { classList: { contains: () => true }, click };
+    const { fakeWindow, dispatched } = await install('Mozilla/5.0 (Linux; Android 12; BRAVIA)');
+    const hold = fakeWindow.__ynotvTvHold as () => boolean;
+    const media = fakeWindow.__ynotvTvMedia as (k: string) => void;
+
+    // Nothing to hold: the app sends the press on as a normal OK.
+    vi.stubGlobal('document', { activeElement: { closest: () => null } });
+    expect(hold()).toBe(false);
+
+    vi.stubGlobal('document', { activeElement: { closest: () => ({ querySelector: () => star }) } });
+    expect(hold()).toBe(true);
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(addToast).toHaveBeenCalledWith('tvRemovedFromFavorites', 'success');
+
+    media('MediaStop');
+    expect(dispatched.mock.calls[dispatched.mock.calls.length - 1][0].type).toBe('ynotv:gamepad-stop');
+  });
 });

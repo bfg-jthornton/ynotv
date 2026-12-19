@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo, type Dispatch, type SetStateAction } from 'react';
 import { isAndroid } from '../utils/platform';
 import i18n, { translateNativeError } from '../i18n';
 import { dbEvents } from '../db/sqlite-adapter';
@@ -37,7 +37,55 @@ import type { LocalEntry } from '../services/local-library/types';
  * this many; search or a category narrows it.
  */
 export const TV_VOD_LIST_CAP = 5000;
-const TV_LIST_LIMIT = isAndroid ? ` LIMIT ${TV_VOD_LIST_CAP}` : '';
+
+/** On a TV a list is read a page at a time, as the grid nears its end. */
+const TV_PAGE_SIZE = 150;
+
+function useTvPages<T>(
+  setItems: Dispatch<SetStateAction<T[]>>,
+  setTotal: Dispatch<SetStateAction<number>>
+) {
+  const queryRef = useRef<{ sql: string; params: unknown[]; offset: number; gen: number } | null>(null);
+  const genRef = useRef(0);
+  const busyRef = useRef(false);
+  const [hasMore, setHasMore] = useState(false);
+
+  /** A new list starts: returns the SQL limit for its first page ('' off a TV). */
+  const begin = useCallback(() => {
+    genRef.current++;
+    queryRef.current = null;
+    setHasMore(false);
+    return isAndroid ? ` LIMIT ${TV_PAGE_SIZE}` : '';
+  }, []);
+
+  /** The first page arrived: remember the query so later pages can follow. */
+  const firstPage = useCallback((sql: string, params: unknown[], rows: number) => {
+    if (!isAndroid) return;
+    queryRef.current = { sql, params, offset: rows, gen: genRef.current };
+    setHasMore(rows >= TV_PAGE_SIZE);
+  }, []);
+
+  const loadMore = useCallback(async () => {
+    const q = queryRef.current;
+    if (!q || busyRef.current) return;
+    busyRef.current = true;
+    try {
+      const dbInstance = await (db as any).dbPromise;
+      const rows: T[] = await dbInstance.select(`${q.sql} LIMIT ${TV_PAGE_SIZE} OFFSET ${q.offset}`, q.params);
+      if (q.gen !== genRef.current) return;
+      q.offset += rows.length;
+      setItems((prev) => [...prev, ...rows]);
+      setTotal((t) => t + rows.length);
+      setHasMore(rows.length >= TV_PAGE_SIZE && q.offset < TV_VOD_LIST_CAP);
+    } catch (error) {
+      console.error('[useTvPages] Error loading the next page:', error);
+    } finally {
+      busyRef.current = false;
+    }
+  }, [setItems, setTotal]);
+
+  return { begin, firstPage, loadMore, hasMore };
+}
 
 /**
  * Query movies with optional category filter and search
@@ -549,7 +597,8 @@ export function useWindowedMovies(
   categoryId: string | null,
   search?: string,
   sortBy: 'name' | 'added' | 'popularity' = 'name',
-  refreshTrigger?: boolean
+  refreshTrigger?: boolean,
+  enabled = true
 ): WindowedResult<StoredMovie> {
   const [allItems, setAllItems] = useState<StoredMovie[]>([]);
   const [totalCount, setTotalCount] = useState(0);
@@ -557,6 +606,7 @@ export function useWindowedMovies(
   // never shows the empty state — it shows a spinner instead.
   const [loading, setLoading] = useState(true);
   const enabledSourceIds = useEnabledSources();
+  const tvPages = useTvPages<StoredMovie>(setAllItems, setTotalCount);
   
   // Create a stable key for enabled sources to prevent unnecessary re-renders
   const enabledSourceKey = useMemo(
@@ -594,6 +644,13 @@ export function useWindowedMovies(
       // Reset items AND set loading in the same async call so React batches the
       // state updates together, avoiding the empty-state flash.
       setAllItems([]);
+      const pageLimit = tvPages.begin();
+      // The other type's list on the same page isn't shown: don't read it.
+      if (!enabled) {
+        setTotalCount(0);
+        setLoading(false);
+        return;
+      }
       setLoading(true);
 
       // GUARD: If sources are still loading (enabledSourceIds === null), bail out BEFORE
@@ -685,14 +742,13 @@ export function useWindowedMovies(
         const orderColumn = sortBy === 'added' ? 'added' : sortBy === 'popularity' ? 'popularity' : 'name';
         const orderDir = sortBy === 'added' ? 'DESC' : 'ASC';
 
-        const items = await dbInstance.select(
-          `SELECT DISTINCT m.* 
+        const listSql = `SELECT DISTINCT m.* 
            FROM vodMovies m 
            LEFT JOIN json_each(m.category_ids) AS cat ON json_valid(m.category_ids) AND m.category_ids != '[]'
            WHERE ${finalWhere} 
-           ORDER BY ${orderColumn} ${orderDir}${TV_LIST_LIMIT}`,
-          finalParams
-        );
+           ORDER BY ${orderColumn} ${orderDir}`;
+        const items = await dbInstance.select(listSql + pageLimit, finalParams);
+        tvPages.firstPage(listSql, finalParams, items.length);
 
         let mergedItems = items;
         if (search && search.trim().length > 0 && (categoryId === null || categoryId === 'local')) {
@@ -731,7 +787,7 @@ export function useWindowedMovies(
     };
 
     loadAll();
-  }, [categoryId, search, sortBy, reloadToken, shouldRefresh, enabledSourceKey]);
+  }, [categoryId, search, sortBy, reloadToken, shouldRefresh, enabledSourceKey, enabled]);
 
   const reset = useCallback(() => {
     setAllItems([]);
@@ -741,9 +797,10 @@ export function useWindowedMovies(
   return {
     items: allItems,
     totalCount,
-    hasMore: false,
+    // Off a TV everything loads at once; a TV reads more pages as it scrolls.
+    hasMore: tvPages.hasMore,
     loading,
-    loadMore: () => {}, // No-op since we load all at once
+    loadMore: tvPages.loadMore,
     reset,
   };
 }
@@ -758,7 +815,8 @@ export function useWindowedSeries(
   categoryId: string | null,
   search?: string,
   sortBy: 'name' | 'added' | 'popularity' = 'name',
-  refreshTrigger?: boolean
+  refreshTrigger?: boolean,
+  enabled = true
 ): WindowedResult<StoredSeries> {
   const [allItems, setAllItems] = useState<StoredSeries[]>([]);
   const [totalCount, setTotalCount] = useState(0);
@@ -766,6 +824,7 @@ export function useWindowedSeries(
   // never shows the empty state — it shows a spinner instead.
   const [loading, setLoading] = useState(true);
   const enabledSourceIds = useEnabledSources();
+  const tvPages = useTvPages<StoredSeries>(setAllItems, setTotalCount);
   
   // Create a stable key for enabled sources to prevent unnecessary re-renders
   const enabledSourceKey = useMemo(
@@ -791,6 +850,13 @@ export function useWindowedSeries(
       // Reset items AND set loading in the same async call so React batches the
       // state updates together, avoiding the empty-state flash.
       setAllItems([]);
+      const pageLimit = tvPages.begin();
+      // The other type's list on the same page isn't shown: don't read it.
+      if (!enabled) {
+        setTotalCount(0);
+        setLoading(false);
+        return;
+      }
       setLoading(true);
 
       // GUARD: If sources are still loading (enabledSourceIds === null), bail out BEFORE
@@ -873,14 +939,13 @@ export function useWindowedSeries(
         const orderColumn = sortBy === 'added' ? 'added' : sortBy === 'popularity' ? 'popularity' : 'name';
         const orderDir = sortBy === 'added' ? 'DESC' : 'ASC';
 
-        const items = await dbInstance.select(
-          `SELECT DISTINCT s.* 
+        const listSql = `SELECT DISTINCT s.* 
            FROM vodSeries s 
            LEFT JOIN json_each(s.category_ids) AS cat ON json_valid(s.category_ids)
            WHERE ${whereClause} 
-           ORDER BY ${orderColumn} ${orderDir}${TV_LIST_LIMIT}`,
-          params
-        );
+           ORDER BY ${orderColumn} ${orderDir}`;
+        const items = await dbInstance.select(listSql + pageLimit, params);
+        tvPages.firstPage(listSql, params, items.length);
 
         let mergedItems = items;
         if (search && search.trim().length > 0 && (categoryId === null || categoryId === 'local')) {
@@ -928,7 +993,7 @@ export function useWindowedSeries(
     };
 
     loadAll();
-  }, [categoryId, search, sortBy, shouldRefreshSeries, enabledSourceKey]);
+  }, [categoryId, search, sortBy, shouldRefreshSeries, enabledSourceKey, enabled]);
 
   const reset = useCallback(() => {
     setAllItems([]);
@@ -938,9 +1003,10 @@ export function useWindowedSeries(
   return {
     items: allItems,
     totalCount,
-    hasMore: false,
+    // Off a TV everything loads at once; a TV reads more pages as it scrolls.
+    hasMore: tvPages.hasMore,
     loading,
-    loadMore: () => {}, // No-op since we load all at once
+    loadMore: tvPages.loadMore,
     reset,
   };
 }
@@ -957,10 +1023,11 @@ export function usePaginatedMovies(
   categoryId: string | null,
   search?: string,
   sortBy: 'name' | 'added' = 'name',
-  refreshTrigger?: boolean
+  refreshTrigger?: boolean,
+  enabled = true
 ) {
   // Use windowed query for proper infinite scroll
-  return useWindowedMovies(categoryId, search, sortBy, refreshTrigger);
+  return useWindowedMovies(categoryId, search, sortBy, refreshTrigger, enabled);
 }
 
 /**
@@ -975,10 +1042,11 @@ export function usePaginatedSeries(
   categoryId: string | null,
   search?: string,
   sortBy: 'name' | 'added' = 'name',
-  refreshTrigger?: boolean
+  refreshTrigger?: boolean,
+  enabled = true
 ) {
   // Use windowed query for proper infinite scroll
-  return useWindowedSeries(categoryId, search, sortBy, refreshTrigger);
+  return useWindowedSeries(categoryId, search, sortBy, refreshTrigger, enabled);
 }
 
 /**

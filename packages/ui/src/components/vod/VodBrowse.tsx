@@ -180,8 +180,8 @@ export function VodBrowse({
   );
 
   const hookSort = sortBy === 'added' ? 'added' : 'name';
-  const moviesData = usePaginatedMovies(type === 'movies' ? categoryId : null, debouncedSearch, hookSort, completed);
-  const seriesData = usePaginatedSeries(type === 'series' ? categoryId : null, debouncedSearch, hookSort, completed);
+  const moviesData = usePaginatedMovies(type === 'movies' ? categoryId : null, debouncedSearch, hookSort, completed, type === 'movies');
+  const seriesData = usePaginatedSeries(type === 'series' ? categoryId : null, debouncedSearch, hookSort, completed, type === 'series');
 
   const { items, loading: dataLoading, hasMore, loadMore } = type === 'movies' ? moviesData : seriesData;
   const loading = dataLoading || lazyLoading;
@@ -384,7 +384,10 @@ export function VodBrowse({
       <div className="vod-browse__toolbar">
         <div className="vod-browse__toolbar-left">
           <span className="vod-browse__category-name">{categoryName}</span>
-          <span className="vod-browse__item-count">{i18n.t('vod:itemCount', { count: sortedItems.length })}</span>
+          {/* A TV reads the list page by page: the count shows once it's all in. */}
+          {!hasMore && (
+            <span className="vod-browse__item-count">{i18n.t('vod:itemCount', { count: sortedItems.length })}</span>
+          )}
           {isAndroid && sortedItems.length >= TV_VOD_LIST_CAP && (
             <span className="vod-browse__item-count">{i18n.t('vod:tvListCapped')}</span>
           )}

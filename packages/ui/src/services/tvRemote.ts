@@ -20,6 +20,8 @@ import i18n from '../i18n';
 declare global {
   interface Window {
     __ynotvTvBack?: () => boolean;
+    __ynotvTvHold?: () => boolean;
+    __ynotvTvMedia?: (key: string) => void;
   }
 }
 
@@ -33,6 +35,7 @@ const DIRECTIONS: Record<string, 'up' | 'down' | 'left' | 'right'> = {
 /** Remote media keys, sent as the same events the gamepad uses. */
 const MEDIA_KEYS: Record<string, { event: string; detail?: Record<string, number> }> = {
   MediaPlayPause: { event: 'ynotv:gamepad-play-pause' },
+  MediaStop: { event: 'ynotv:gamepad-stop' },
   MediaFastForward: { event: 'ynotv:gamepad-seek', detail: { delta: 10 } },
   MediaRewind: { event: 'ynotv:gamepad-seek', detail: { delta: -10 } },
   ChannelUp: { event: 'ynotv:gamepad-channel-step', detail: { step: 1 } },
@@ -148,5 +151,19 @@ export function installTvRemote(): void {
   window.__ynotvTvBack = () => {
     setNavSource('remote');
     return dispatchSpatialNav('back');
+  };
+  // MainActivity times a held OK itself (the TV doesn't always pass a held key
+  // on to the page) and calls this; false means "nothing to hold, treat it as a
+  // press". It also hands over the keys the page never sees, like Stop.
+  window.__ynotvTvHold = () => {
+    setNavSource('remote');
+    const hold = holdActionFor(document.activeElement);
+    if (!hold) return false;
+    hold();
+    return true;
+  };
+  window.__ynotvTvMedia = (key: string) => {
+    const media = MEDIA_KEYS[key];
+    if (media) window.dispatchEvent(new CustomEvent(media.event, { detail: media.detail }));
   };
 }

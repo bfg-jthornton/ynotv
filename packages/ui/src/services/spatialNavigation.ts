@@ -90,8 +90,6 @@ if (typeof window !== 'undefined') {
 
 const INTERACTIVE_SELECTOR = [
   'button:not([disabled]):not(.title-bar-control):not(.close)',
-  // Android TV's Exit button (the window close X elsewhere stays out of reach)
-  '.tv-exit-btn',
   'a[href]',
   'input:not([disabled])',
   'select:not([disabled])',

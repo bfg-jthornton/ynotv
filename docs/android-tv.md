@@ -134,7 +134,9 @@ between them means uninstalling, which erases the app's data.
 
 ## Using the remote
 
-* Arrow keys move the highlight and OK selects. Holding OK selects once.
+* Arrow keys move the highlight and OK selects.
+* Holding OK on a guide channel adds it to Favorites or removes it.
+* Stop ends what's playing, live or on demand.
 * Back closes the frontmost dialog or menu first, then returns to the previous
   screen. During a movie or episode, Back stops it and returns to its details
   page. On the top screen, Back asks for a second press before leaving the
@@ -145,6 +147,8 @@ between them means uninstalling, which erases the app's data.
   it, and live channels jump back to live.
 
 ## Differences from Windows
+
+The full list is in [platform-features.md](platform-features.md).
 
 * **Not available:** DVR recording and scheduling, catchup downloads, the
   embedded Jellyfin web client and multiview. Their buttons, menu items and

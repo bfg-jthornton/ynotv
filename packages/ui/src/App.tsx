@@ -110,6 +110,7 @@ import { StreamRetryOverlay } from './components/StreamRetryOverlay';
 import { FailoverOverlay } from './components/FailoverOverlay';
 import { ChannelLoadingOverlay } from './components/ChannelLoadingOverlay';
 import { CastButton } from './components/CastButton';
+import { TvProfileMenu } from './components/TvProfileMenu';
 import { CastOverlay } from './components/CastOverlay';
 import { syncSource, syncVodForSource, isEpgStale, isVodStale, syncAllStaleGlobalEpgLinks, fetchVodProviderTmdbId } from './db/sync';
 import { bulkOps } from './services/bulk-ops';
@@ -126,6 +127,10 @@ import { MultiviewLayout } from './components/MultiviewLayout/MultiviewLayout';
 import { LayoutPicker } from './components/LayoutPicker/LayoutPicker';
 import './styles/themes.css';
 import './styles/ModernThemeBase.css'; // Modern UI shared base (fonts, keyframes, unscoped rules)
+// The TV's typeface (AndroidTv.css); a font is only downloaded where it's used.
+import '@fontsource/roboto-condensed/latin-300.css';
+import '@fontsource/roboto-condensed/latin-400.css';
+import '@fontsource/roboto-condensed/latin-700.css';
 import './styles/AndroidTv.css'; // Android TV only (html.platform-android)
 // ModernV2.css / ModernV3.css / light-theme-overrides.css are loaded at runtime by applyUiDesign()
 // so each UI design version only downloads the CSS it needs.
@@ -5617,6 +5622,11 @@ function useTmdbPresencePoster(
       remoteRefs.current.handleTogglePlay?.();
     };
 
+    // The remote's Stop: ends live TV and films alike.
+    const onStopKey = () => {
+      if (remoteRefs.current.playing) void remoteRefs.current.handleStop?.();
+    };
+
     const onSeek = (e: Event) => {
       const { delta } = (e as CustomEvent).detail || {};
       if (typeof delta === 'number') {
@@ -5708,6 +5718,7 @@ function useTmdbPresencePoster(
 
     window.addEventListener('ynotv:navigate-view', onNavView);
     window.addEventListener('ynotv:gamepad-play-pause', onPlayPause);
+    window.addEventListener('ynotv:gamepad-stop', onStopKey);
     window.addEventListener('ynotv:gamepad-seek', onSeek);
     window.addEventListener('ynotv:gamepad-channel-step', onChannelStep);
     window.addEventListener('ynotv:gamepad-toggle-fullscreen', onFullscreen);
@@ -5722,6 +5733,7 @@ function useTmdbPresencePoster(
     return () => {
       window.removeEventListener('ynotv:navigate-view', onNavView);
       window.removeEventListener('ynotv:gamepad-play-pause', onPlayPause);
+      window.removeEventListener('ynotv:gamepad-stop', onStopKey);
       window.removeEventListener('ynotv:gamepad-seek', onSeek);
       window.removeEventListener('ynotv:gamepad-channel-step', onChannelStep);
       window.removeEventListener('ynotv:gamepad-toggle-fullscreen', onFullscreen);
@@ -6620,7 +6632,18 @@ function useTmdbPresencePoster(
           <CastButton castEnabled={castEnabled} onCastCurrentStream={castCurrentMedia} onCastEnabledChange={setCastEnabled} />
         )}
 
-        {/* Settings Button */}
+        {/* Settings Button (on a TV it's in the profile menu instead) */}
+        {isAndroid && (
+          <TvProfileMenu
+            onOpenSettings={() => {
+              setShowSettingsPopup(true);
+              setSettingsTab('sources');
+              setEditSourceId(null);
+            }}
+            onExit={handleClose}
+          />
+        )}
+        {!isAndroid && (
         <button
           className={`title-bar-settings-btn ${showSettingsPopup ? 'active' : ''}`}
           onClick={() => {
@@ -6635,10 +6658,10 @@ function useTmdbPresencePoster(
             <circle cx="12" cy="12" r="3"></circle>
           </svg>
         </button>
+        )}
 
+        {!isAndroid && (
         <div className="window-controls">
-          {/* Android TV has no window to minimize or resize; the X is its Exit. */}
-          {!isAndroid && (<>
           <button onClick={handleMinimize} title={i18n.t('common:minimize')} aria-label={i18n.t('common:minimize')}>
             <svg className="window-control-icon" viewBox="0 0 12 12" aria-hidden="true">
               <path d="M1 6.5h10" />
@@ -6659,13 +6682,14 @@ function useTmdbPresencePoster(
               </svg>
             )}
           </button>
-          </>)}
-          <button onClick={handleClose} className={isAndroid ? 'close tv-exit-btn' : 'close'} title={i18n.t('common:close')} aria-label={i18n.t('common:close')}>
+          
+          <button onClick={handleClose} className="close" title={i18n.t('common:close')} aria-label={i18n.t('common:close')}>
             <svg className="window-control-icon" viewBox="0 0 12 12" aria-hidden="true">
               <path d="m1.5 1.5 9 9m0-9-9 9" />
             </svg>
           </button>
         </div>
+        )}
       </div>
 
       {/* Background - transparent over mpv */}

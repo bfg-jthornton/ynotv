@@ -1,0 +1,70 @@
+# Features on Windows and Android TV
+
+ynoTV ships for two platforms. The custom Windows build lives on the
+`local/ynotv-with-my-updates` branch, and the TV build on `android-tv`.
+
+**Features stay in sync. Look and feel does not.** A feature means something the
+viewer can do, such as play a channel, favourite it, search, set up subtitles or
+resume an episode. It works the same on both platforms unless the table below
+says otherwise. Look and feel covers highlight styles, fonts, text sizes, layout
+and which icons show. It is designed separately for a mouse on a desktop and for
+a remote across the room, so it is never copied from one platform to the other.
+
+When something changes, ask which kind of change it is.
+
+* **A feature** needs the same change on the other branch, or a row in the
+  table below that explains why it differs. See [platform-sync.md](platform-sync.md).
+* **A look-and-feel change** stays on its own platform. On a TV it goes in
+  `packages/ui/src/styles/AndroidTv.css`, which applies only under
+  `html.platform-android`, or in a TV-only component such as
+  `TvProfileMenu.tsx`. Its file pair is recorded in
+  `.github/platform-differences.json` as an intentional difference.
+
+Feature gates are in `packages/ui/src/utils/platform.ts`.
+
+## Feature list
+
+| Feature | Windows | Android TV | Why they differ |
+| --- | :---: | :---: | --- |
+| Live TV, guide, categories, search (channels and guide) | ✅ | ✅ | |
+| Favourite channels | ✅ star button | ✅ hold OK on a channel | Same feature, different control |
+| Movies and Series browsing and playback | ✅ | ✅ | The TV loads long lists a page at a time |
+| Resume, watch history, episode autoplay | ✅ | ✅ | |
+| Subtitles and audio tracks | ✅ | ✅ | The TV has no subtitle delay |
+| Stremio and Nuvio | ✅ | ✅ | |
+| Sports hub | ✅ | ✅ | |
+| Trakt and Simkl scrobbling | ✅ | ✅ | |
+| TMDB artwork and suggestions | ✅ | ✅ | |
+| Player clock | ✅ | ✅ | |
+| Automatic reconnect | ✅ | ✅ | |
+| Stop, Play/Pause, Seek, Channel up/down from the remote or keyboard | ✅ | ✅ | |
+| DVR recording, scheduling, catchup downloads | ✅ | ❌ | Needs ffmpeg |
+| Downloading movies and episodes | ✅ | ❌ | No file access on the TV |
+| Copy stream URL | ✅ | ❌ | No clipboard use on a TV |
+| Edit title details (metadata) | ✅ | ❌ | A keyboard-and-mouse form |
+| Multiview | ✅ | ❌ | Needs extra players |
+| Embedded Jellyfin | ✅ | ❌ | Needs a child webview |
+| Popout and external player | ✅ | ❌ | No windows on a TV |
+| Picture-in-picture | ✅ | ❌ | No windows on a TV |
+| Discord status | ✅ | ❌ | Needs the Discord desktop app |
+| Shortcut editor | ✅ | ❌ | The remote's keys are fixed |
+| mpv tuning (engine, decoding, profiles, HDR, audio filters) | ✅ | ❌ | The TV plays through ExoPlayer |
+| Stream details (resolution, fps, bitrate) and the resolution filter | ✅ | ❌ | Needs libmpv or ffmpeg |
+| Guide editing tools (Manage Channels, EPG Shift, EPG Editor, Playlist Editor, Failover Group, Stream Probe) | ✅ | ❌ | Desktop editing tools |
+| Folder access (local library, backup folder, logs) | ✅ | ❌ | No file access on the TV |
+| In-app updater | ✅ | ❌ | Install a new APK instead |
+| Google Cast button | ✅ | ❌ | The TV is the screen |
+| Send to TV (planned, #23) | ✅ sender | ✅ receiver | |
+
+## TV-only look and feel (not copied to Windows)
+
+* A white underline under the highlighted item and a blue one under the chosen
+  item. Sidebars and lists show a bar on the left instead. Nothing fills,
+  grows or animates.
+* Roboto Condensed Light in larger sizes, with tab names but no tab icons.
+* A round profile button with Settings and Close, in place of the gear and the
+  window buttons.
+* No on-screen Back buttons, carousel arrows or dots, poster-size slider,
+  volume slider, mute button, or guide close and hide buttons. The remote does
+  those jobs.
+* Details pages open with Play highlighted.

@@ -60,7 +60,7 @@ import { useSearchHistory } from './hooks/useSearchHistory';
 import { RecordingIndicator } from './components/RecordingIndicator';
 import { DownloadIndicator } from './components/DownloadIndicator';
 import { Logo } from './components/Logo';
-import { useSelectedCategory, useChannelSearch, useProgramSearch, useChannels, useCategories, useCurrentProgram, useSourceNameMap, parseCategoryIds } from './hooks/useChannels';
+import { useSelectedCategory, useChannelSearch, useProgramSearch, useChannels, useCategories, useCurrentProgram, useSourceNameMap, parseCategoryIds, useChannelCount, ALL_CHANNELS_SOFT_CAP } from './hooks/useChannels';
 import { epgTimeMs } from './utils/epgTime';
 import { usePhoneRemoteCompanion } from './hooks/usePhoneRemoteCompanion';
 import { getPrimaryChannelForGroup } from './services/failover-groups';
@@ -3407,8 +3407,19 @@ function useTmdbPresencePoster(
   // simultaneously issues program queries for every channel — causing the 1.4 GB
   // WebView2 memory spike. Also keeps the skip while on the hero with nothing
   // selected; channels load on-demand once a view or category is chosen.
+  // On a TV the list is also skipped on full-page sections (Home, Movies,
+  // Series...): it is only seen in the guide and used while watching, and
+  // "All Channels" is the whole table (22,000+ rows on the TV), which queued
+  // every other query behind it after a launch.
+  // A TV also never loads a very large "All Channels" list here (the guide
+  // panel already caps it the same way); 0 means the count isn't known yet.
+  const tvChannelCount = useChannelCount();
   const currentChannels = useChannels(categoryId, channelSortOrder, {
-    skip: categoryLoading || (activeView === 'none' && categoryId === null),
+    skip:
+      categoryLoading ||
+      (activeView === 'none' && categoryId === null) ||
+      (isAndroid && activeView !== 'guide' && activeView !== 'none') ||
+      (isAndroid && categoryId === null && (tvChannelCount === 0 || tvChannelCount > ALL_CHANNELS_SOFT_CAP)),
   });
   const currentChannelsRef = useRef(currentChannels);
   useEffect(() => { currentChannelsRef.current = currentChannels; }, [currentChannels]);

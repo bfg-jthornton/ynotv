@@ -928,6 +928,10 @@ export function useChannels(categoryId: string | null, sortOrder: 'alphabetical'
   return channels ?? [];
 }
 
+/** Above this many channels the "All Channels" list is not loaded: moving
+ *  every row into the page takes seconds and blocks other queries. */
+export const ALL_CHANNELS_SOFT_CAP = 10000;
+
 // Hook to get total channel count
 export function useChannelCount() {
   // Scoped: only re-run when channels change (cheap COUNT either way).

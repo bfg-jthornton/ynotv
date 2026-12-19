@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useRef, useCallback, memo } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { useSourceVersion } from '../contexts/SourceVersionContext';
 import { VirtualList, type VirtualListHandle } from './common/VirtualList';
-import { useChannels, useCategories, useAllPrograms, useProgramsInRange, useChannelCount, parseCategoryIds } from '../hooks/useChannels';
+import { useChannels, useCategories, useAllPrograms, useProgramsInRange, useChannelCount, parseCategoryIds, ALL_CHANNELS_SOFT_CAP } from '../hooks/useChannels';
 import { useSettingsStore } from '../stores/settingsStore';
 import { useLiveQuery } from '../hooks/useSqliteLiveQuery';
 import { useTimeGrid } from '../hooks/useTimeGrid';
@@ -323,7 +323,6 @@ const CHANNEL_LIST_OVERS = 5;
 // Above this many total channels, the "All Channels" view stops materializing
 // the full list (multi-second transfer + parse for big libraries) and shows a
 // notice instead. Categories/search remain the paths for huge libraries.
-const ALL_CHANNELS_SOFT_CAP = 10000;
 
 interface ChannelPanelProps {
   categoryId: string | null;

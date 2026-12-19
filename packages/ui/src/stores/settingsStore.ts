@@ -9,12 +9,12 @@ import { DEFAULT_PHONE_REMOTE_CONFIG } from '../types/phoneRemote';
 import i18n, { isSupportedLocale } from '../i18n';
 import { isAndroid } from '../utils/platform';
 
-/** Android TV reopens the section it was last on (Series the first time),
+/** Android TV reopens the section it was last on (Home the first time),
  *  with that tab highlighted for the remote; desktop opens on the home screen. */
 export const DEFAULT_STARTUP_VIEW: 'none' | 'last' = isAndroid ? 'last' : 'none';
 
 /** Where 'last' starts when nothing has been remembered yet. */
-export const FIRST_RUN_VIEW: 'none' | 'series' = isAndroid ? 'series' : 'none';
+export const FIRST_RUN_VIEW: 'none' | 'home' = isAndroid ? 'home' : 'none';
 
 /* ---------------------------------------------------------------------------
    Settings store — single source of truth for application settings.
@@ -492,8 +492,8 @@ export interface SettingsState {
   setSportsBgOpacity: (opacity: number) => void;
 
   // Startup view
-  startupView: 'none' | 'guide' | 'movies' | 'series' | 'dvr' | 'sports' | 'calendar' | 'stremio' | 'nuvio' | 'last';
-  setStartupView: (view: 'none' | 'guide' | 'movies' | 'series' | 'dvr' | 'sports' | 'calendar' | 'stremio' | 'nuvio' | 'last') => void;
+  startupView: 'none' | 'home' | 'guide' | 'movies' | 'series' | 'dvr' | 'sports' | 'calendar' | 'stremio' | 'nuvio' | 'last';
+  setStartupView: (view: 'none' | 'home' | 'guide' | 'movies' | 'series' | 'dvr' | 'sports' | 'calendar' | 'stremio' | 'nuvio' | 'last') => void;
 
   // Google Cast
   castEnabled: boolean;

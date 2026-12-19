@@ -511,7 +511,7 @@ export function Settings({
   const [rememberLastChannels, setRememberLastChannels] = useState(false);
   const [reopenLastOnStartup, setReopenLastOnStartup] = useState(false);
   const [savedLayoutState, setSavedLayoutState] = useState<SavedLayoutState | null>(null);
-  const [startupView, setStartupView] = useState<'none' | 'guide' | 'movies' | 'series' | 'dvr' | 'sports' | 'calendar' | 'stremio' | 'nuvio' | 'last'>(DEFAULT_STARTUP_VIEW);
+  const [startupView, setStartupView] = useState<'none' | 'home' | 'guide' | 'movies' | 'series' | 'dvr' | 'sports' | 'calendar' | 'stremio' | 'nuvio' | 'last'>(DEFAULT_STARTUP_VIEW);
   const navHiddenTabs = useUIStore((s) => s.navHiddenTabs);
   const navHiddenTabsStore = useUIStore((s) => s.setNavHiddenTabs);
   const epgHiddenButtons = useUIStore((s) => s.epgHiddenButtons);
@@ -1008,7 +1008,7 @@ export function Settings({
         rememberLastChannels?: boolean;
         reopenLastOnStartup?: boolean;
         savedLayoutState?: SavedLayoutState;
-        startupView?: 'none' | 'guide' | 'movies' | 'series' | 'dvr' | 'sports' | 'calendar' | 'stremio' | 'nuvio' | 'last';
+        startupView?: 'none' | 'home' | 'guide' | 'movies' | 'series' | 'dvr' | 'sports' | 'calendar' | 'stremio' | 'nuvio' | 'last';
         mpvParams?: string;
         mpvHwdecEnabled?: boolean;
         timeshiftEnabled?: boolean;
@@ -2678,7 +2678,7 @@ export function Settings({
     }
   };
 
-  const handleStartupViewChange = async (value: 'none' | 'guide' | 'movies' | 'series' | 'dvr' | 'sports' | 'calendar' | 'stremio' | 'nuvio' | 'last') => {
+  const handleStartupViewChange = async (value: 'none' | 'home' | 'guide' | 'movies' | 'series' | 'dvr' | 'sports' | 'calendar' | 'stremio' | 'nuvio' | 'last') => {
     setStartupView(value);
     if (window.storage) {
       await window.storage.updateSettings({ startupView: value });

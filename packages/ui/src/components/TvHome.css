@@ -1,0 +1,19 @@
+/* Android TV Home (TvHome.tsx): rows of cards under the top bar. */
+.tv-home {
+  position: absolute;
+  inset: 0;
+  padding: 18px 0 40px 28px;
+  box-sizing: border-box;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: var(--bg-primary, #0b0e14);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.tv-home__empty-row p {
+  margin: 6px 0 0;
+  font-size: 17px;
+  color: rgba(255, 255, 255, 0.6);
+}

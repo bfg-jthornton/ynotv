@@ -110,7 +110,8 @@ import { StreamRetryOverlay } from './components/StreamRetryOverlay';
 import { FailoverOverlay } from './components/FailoverOverlay';
 import { ChannelLoadingOverlay } from './components/ChannelLoadingOverlay';
 import { CastButton } from './components/CastButton';
-import { TvProfileMenu } from './components/TvProfileMenu';
+import { TvTopBar, type TvTopBarSection } from './components/TvTopBar';
+import { TvHome } from './components/TvHome';
 import { CastOverlay } from './components/CastOverlay';
 import { syncSource, syncVodForSource, isEpgStale, isVodStale, syncAllStaleGlobalEpgLinks, fetchVodProviderTmdbId } from './db/sync';
 import { bulkOps } from './services/bulk-ops';
@@ -399,7 +400,7 @@ function TransitionView({ visible, children, keepMounted = false }: TransitionVi
 // ============================================================================
 
 // Main sections a launch can open on, and where the last one is remembered.
-const STARTUP_VIEWS: string[] = ['none', 'guide', 'movies', 'series', 'dvr', 'sports', 'calendar', 'stremio', 'nuvio'];
+const STARTUP_VIEWS: string[] = ['none', 'home', 'guide', 'movies', 'series', 'dvr', 'sports', 'calendar', 'stremio', 'nuvio'];
 const LAST_VIEW_KEY = 'ynotv.lastView';
 
 function readLastView(): string {
@@ -2834,8 +2835,8 @@ function useTmdbPresencePoster(
         const current = document.querySelector<HTMLElement>('.tv-focused');
         if (current?.isConnected && current.getBoundingClientRect().width > 0) return;
         const tab =
-          document.querySelector<HTMLElement>('.title-bar .segmented-btn.active') ??
-          document.querySelector<HTMLElement>('.title-bar .segmented-btn');
+          document.querySelector<HTMLElement>('.title-bar :is(.segmented-btn, .tv-top-btn).active') ??
+          document.querySelector<HTMLElement>('.title-bar :is(.segmented-btn, .tv-top-btn)');
         if (tab) applyTvFocus(tab);
         else if (attempts++ < 200) setTimeout(focusTab, 100);
       };
@@ -6109,6 +6110,94 @@ function useTmdbPresencePoster(
     return null;
   }, [vodShowSourceBadge, isStremioOrNuvio, vodInfo, sourceNameMap, playbackSourceView]);
 
+  // ==========================================================================
+  // Android TV top bar: Home, Movies, Series, Live TV, Sports, News
+  // ==========================================================================
+  const openLiveTv = () => {
+    setGuideTransparent(false);
+    setActiveView('guide');
+    setCategoriesOpen(!categoriesHidden);
+    if (!categoryId && currentChannel?.category_ids) {
+      const catIds = parseCategoryIds(currentChannel.category_ids);
+      if (catIds.length > 0) setCategoryId(catIds[0]);
+    }
+  };
+  // News opens the guide on the playlist's news category, preferring the
+  // viewer's own region when there are several ("|NA| USA NEWS", "|UK| NEWS").
+  const tvNewsCategoryId = useMemo(() => {
+    if (!isAndroid) return null;
+    const news = (companionCategories || []).filter((c: any) => /news/i.test(c.category_name || ''));
+    if (!news.length) return null;
+    const country = (navigator.language.split('-')[1] || '').toUpperCase();
+    const local: Record<string, string[]> = {
+      CA: ['CA', 'CANADA', 'NA', 'USA'],
+      US: ['US', 'USA', 'NA'],
+      GB: ['UK', 'GB'],
+      IE: ['IE', 'UK'],
+      AU: ['AU', 'AUS'],
+    };
+    const tokens = local[country] ?? (country ? [country] : []);
+    const words = (name: string) => name.toUpperCase().split(/[^A-Z]+/);
+    const mine = news.find((c: any) => words(c.category_name).some((w) => tokens.includes(w)));
+    return (mine ?? news[0]).category_id as string;
+  }, [companionCategories]);
+  const tvTopBarSection: TvTopBarSection | null =
+    activeView === 'home' || activeView === 'movies' || activeView === 'series' || activeView === 'sports'
+      ? activeView
+      : activeView === 'guide'
+        ? (tvNewsCategoryId && categoryId === tvNewsCategoryId ? 'news' : 'guide')
+        : null;
+  const openTvSection = (view: 'home' | 'movies' | 'series' | 'sports') => {
+    setCategoriesOpen(false);
+    setActiveView(view);
+  };
+  const tvTopBarTabs = [
+    { id: 'home' as const, label: i18n.t('nav:items.home'), onSelect: () => openTvSection('home') },
+    ...(!navHiddenTabs.includes('movies')
+      ? [{ id: 'movies' as const, label: i18n.t('nav:items.movies'), onSelect: () => openTvSection('movies') }]
+      : []),
+    ...(!navHiddenTabs.includes('series')
+      ? [{ id: 'series' as const, label: i18n.t('nav:items.series'), onSelect: () => openTvSection('series') }]
+      : []),
+    { id: 'guide' as const, label: i18n.t('nav:items.liveTv'), onSelect: openLiveTv },
+    ...(!navHiddenTabs.includes('sports')
+      ? [{ id: 'sports' as const, label: i18n.t('nav:items.sports'), onSelect: () => openTvSection('sports') }]
+      : []),
+    ...(tvNewsCategoryId
+      ? [{
+          id: 'news' as const,
+          label: i18n.t('nav:items.news'),
+          onSelect: () => {
+            setGuideTransparent(false);
+            setCategoryId(tvNewsCategoryId);
+            setActiveView('guide');
+            setCategoriesOpen(!categoriesHidden);
+          },
+        }]
+      : []),
+  ];
+  const tvMenuItems = [
+    ...(!navHiddenTabs.includes('stremio')
+      ? [{ id: 'stremio', label: i18n.t('nav:items.stremio'), onSelect: () => { setCategoriesOpen(false); setActiveView('stremio'); } }]
+      : []),
+    ...(!navHiddenTabs.includes('nuvio')
+      ? [{ id: 'nuvio', label: i18n.t('nav:items.nuvio'), onSelect: () => { setCategoriesOpen(false); setActiveView('nuvio'); } }]
+      : []),
+    ...(!navHiddenTabs.includes('calendar')
+      ? [{ id: 'calendar', label: i18n.t('settings:tvcalendar.title'), onSelect: () => { setCategoriesOpen(false); setActiveView('calendar'); } }]
+      : []),
+    {
+      id: 'settings',
+      label: i18n.t('nav:items.settings'),
+      onSelect: () => {
+        setShowSettingsPopup(true);
+        setSettingsTab('sources');
+        setEditSourceId(null);
+      },
+    },
+    { id: 'close', label: i18n.t('common:close'), onSelect: handleClose },
+  ];
+
   const showPlayerControls =
     showControls &&
     !pipMode &&
@@ -6294,6 +6383,14 @@ function useTmdbPresencePoster(
       )}
       {/* Custom title bar for frameless window */}
       <div className={`title-bar${showControls ? ' visible' : ''}${pipMode ? ' pip-mode' : ''}${(currentChannel && activeView === 'none') ? ' video-active' : ''} active-view-${activeView}`} data-tauri-drag-region>
+        {isAndroid ? (
+          <TvTopBar
+            tabs={tvTopBarTabs}
+            current={tvTopBarSection}
+            onSearch={() => setShowControllerSearch(true)}
+            menuItems={tvMenuItems}
+          />
+        ) : (<>
         <div className="title-bar-left-group" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
         </div>
 
@@ -6632,17 +6729,7 @@ function useTmdbPresencePoster(
           <CastButton castEnabled={castEnabled} onCastCurrentStream={castCurrentMedia} onCastEnabledChange={setCastEnabled} />
         )}
 
-        {/* Settings Button (on a TV it's in the profile menu instead) */}
-        {isAndroid && (
-          <TvProfileMenu
-            onOpenSettings={() => {
-              setShowSettingsPopup(true);
-              setSettingsTab('sources');
-              setEditSourceId(null);
-            }}
-            onExit={handleClose}
-          />
-        )}
+        {/* Settings Button */}
         {!isAndroid && (
         <button
           className={`title-bar-settings-btn ${showSettingsPopup ? 'active' : ''}`}
@@ -6690,6 +6777,7 @@ function useTmdbPresencePoster(
           </button>
         </div>
         )}
+        </>)}
       </div>
 
       {/* Background - transparent over mpv */}
@@ -7703,6 +7791,24 @@ function useTmdbPresencePoster(
           epgMetadataBadgeAudioBitrateSports={epgMetadataBadgeAudioBitrateSports}
           onEpgMetadataBadgeAudioBitrateSportsChange={setEpgMetadataBadgeAudioBitrateSports}
         />
+      )}
+
+      {/* Android TV Home */}
+      {isAndroid && (
+        <TransitionView visible={activeView === 'home'}>
+          <TvHome
+            onOpenSeries={(series, seasonNum) => {
+              const store = useUIStore.getState();
+              store.setSeriesSelectedItem(series);
+              store.setSeriesSelectedSeason(seasonNum);
+              setActiveView('series');
+            }}
+            onOpenMovie={(movie) => {
+              useUIStore.getState().setMoviesSelectedItem(movie);
+              setActiveView('movies');
+            }}
+          />
+        </TransitionView>
       )}
 
       {/* Movies Page */}

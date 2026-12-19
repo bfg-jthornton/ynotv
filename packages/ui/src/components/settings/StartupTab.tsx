@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import type { LayoutMode } from '../../hooks/useMultiview';
 import { useTranslation } from 'react-i18next';
 import i18n from '../../i18n';
-import { supportsDvr, supportsMultiview } from '../../utils/platform';
+import { isAndroid, supportsDvr, supportsMultiview } from '../../utils/platform';
 
 export interface SavedLayoutState {
   layout: LayoutMode;
@@ -22,10 +22,10 @@ interface StartupTabProps {
   rememberLastChannels: boolean;
   reopenLastOnStartup: boolean;
   savedLayoutState: SavedLayoutState | null;
-  startupView: 'none' | 'guide' | 'movies' | 'series' | 'dvr' | 'sports' | 'calendar' | 'stremio' | 'nuvio' | 'last';
+  startupView: 'none' | 'home' | 'guide' | 'movies' | 'series' | 'dvr' | 'sports' | 'calendar' | 'stremio' | 'nuvio' | 'last';
   onRememberLastChannelsChange: (value: boolean) => void;
   onReopenLastOnStartupChange: (value: boolean) => void;
-  onStartupViewChange: (value: 'none' | 'guide' | 'movies' | 'series' | 'dvr' | 'sports' | 'calendar' | 'stremio' | 'nuvio' | 'last') => void;
+  onStartupViewChange: (value: 'none' | 'home' | 'guide' | 'movies' | 'series' | 'dvr' | 'sports' | 'calendar' | 'stremio' | 'nuvio' | 'last') => void;
 }
 
 export function StartupTab({
@@ -129,7 +129,11 @@ export function StartupTab({
             }}
           >
             <option value="last">{i18n.t('settings:startup.views.last')}</option>
-            <option value="none">{i18n.t('settings:startup.views.none')}</option>
+            {isAndroid ? (
+              <option value="home">{i18n.t('settings:startup.views.home')}</option>
+            ) : (
+              <option value="none">{i18n.t('settings:startup.views.none')}</option>
+            )}
             <option value="guide">{i18n.t('settings:startup.views.guide')}</option>
             <option value="movies">{i18n.t('settings:startup.views.movies')}</option>
             <option value="series">{i18n.t('settings:startup.views.series')}</option>

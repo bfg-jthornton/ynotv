@@ -135,6 +135,11 @@ between them means uninstalling, which erases the app's data.
 ## Using the remote
 
 * Arrow keys move the highlight and OK selects.
+* The top bar has the menu (Stremio, Nuvio, Calendar, Settings, Close),
+  Search, Home, Movies, Series, Live TV, Sports and News. News opens the
+  guide on the playlist's news category for the TV's region.
+* Home shows the next episode of what you're watching, your favourite series,
+  and the top 25 trending series and movies that the playlist carries.
 * Holding OK on a guide channel adds it to Favorites or removes it.
 * Stop ends what's playing, live or on demand.
 * Back closes the frontmost dialog or menu first, then returns to the previous

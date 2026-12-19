@@ -17,7 +17,7 @@ When something changes, ask which kind of change it is.
 * **A look-and-feel change** stays on its own platform. On a TV it goes in
   `packages/ui/src/styles/AndroidTv.css`, which applies only under
   `html.platform-android`, or in a TV-only component such as
-  `TvProfileMenu.tsx`. Its file pair is recorded in
+  `TvTopBar.tsx`. Its file pair is recorded in
   `.github/platform-differences.json` as an intentional difference.
 
 Feature gates are in `packages/ui/src/utils/platform.ts`.
@@ -27,6 +27,8 @@ Feature gates are in `packages/ui/src/utils/platform.ts`.
 | Feature | Windows | Android TV | Why they differ |
 | --- | :---: | :---: | --- |
 | Live TV, guide, categories, search (channels and guide) | ✅ | ✅ | |
+| Home screen: Next up, Favourite Series, Series and Movies Trending | ❌ not yet | ✅ | Started on the TV. Windows opens on live video instead; adding these rows there is open (#24) |
+| News shortcut (opens the guide on the playlist's news category) | ❌ | ✅ | One remote press on a TV; desktop uses the category list |
 | Favourite channels | ✅ star button | ✅ hold OK on a channel | Same feature, different control |
 | Movies and Series browsing and playback | ✅ | ✅ | The TV loads long lists a page at a time |
 | Resume, watch history, episode autoplay | ✅ | ✅ | |
@@ -62,7 +64,11 @@ Feature gates are in `packages/ui/src/utils/platform.ts`.
   item. Sidebars and lists show a bar on the left instead. Nothing fills,
   grows or animates.
 * Roboto Condensed Light in larger sizes, with tab names but no tab icons.
-* A round profile button with Settings and Close, in place of the gear and the
+* A TV home-screen top bar: a menu button, Search, then one icon per section
+  (Home, Movies, Series, Live TV, Sports, News) and the app name on the right.
+  The highlighted icon turns into a white tile with its name underneath; the
+  open section has a blue line. Stremio, Nuvio, Calendar, Settings and Close
+  are in the menu. It replaces the desktop's text tabs, search box, gear and
   window buttons.
 * No on-screen Back buttons, carousel arrows or dots, poster-size slider,
   volume slider, mute button, or guide close and hide buttons. The remote does

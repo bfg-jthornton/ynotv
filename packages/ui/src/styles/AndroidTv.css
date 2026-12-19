@@ -1,63 +1,8 @@
 /* ==========================================================================
    ANDROID TV (html.platform-android, set in services/androidPerformance.ts)
-   The page is about 960px wide on a TV, so the desktop top bar (a centered
-   glass pill plus window buttons) overlapped itself. Here it is plain text:
-   sections on the left, search and icons on the right, then Exit.
+   The top bar is its own component on a TV (components/TvTopBar.tsx).
    !important is needed to beat the theme sheets loaded at runtime.
    ========================================================================== */
-
-html.platform-android .title-bar-spacer {
-  display: none !important;
-}
-
-html.platform-android .title-bar-content {
-  position: static !important;
-  left: auto !important;
-  transform: none !important;
-  flex: 1 1 auto !important;
-  min-width: 0 !important;
-  margin-left: 12px !important;
-}
-
-html.platform-android .title-bar-unified {
-  width: 100% !important;
-  background: none !important;
-  border: none !important;
-  border-radius: 0 !important;
-  box-shadow: none !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-}
-
-html.platform-android .title-bar .unified-divider {
-  display: none !important;
-}
-
-html.platform-android .title-bar-segmented {
-  flex: 0 0 auto !important;
-  gap: 4px !important;
-  background: none !important;
-  border: none !important;
-  box-shadow: none !important;
-}
-
-/* Plain text tabs. Focus keeps its own highlight (spatialNavigation.css), so
-   only the unfocused look is flattened here. */
-html.platform-android .title-bar .segmented-btn:not(:focus):not(.tv-focused):not(.active) {
-  background: none !important;
-  border: none !important;
-  box-shadow: none !important;
-  filter: none !important;
-}
-
-html.platform-android .title-bar .segmented-btn {
-  flex: 0 0 auto !important;
-  border-radius: 0 !important;
-}
-
-html.platform-android .title-bar-search-integrated {
-  margin-left: auto !important;
-}
 
 /* Disable transitions on a TV turns off every UI transition, not only the
    guide's: on older TV chips each fade or slide costs visible lag. Keyframe
@@ -284,7 +229,6 @@ html.platform-android body.tv-nav-active .epg-program-block:is(.tv-focused, :foc
 }
 
 /* Chosen: the open section and Settings tab. */
-html.platform-android body .title-bar .segmented-btn.active,
 html.platform-android body .settings-tab.active,
 html.platform-android body .settings-tab-btn.active {
   color: #ffffff !important;
@@ -336,7 +280,7 @@ html.platform-android body.tv-nav-active .settings-nav-item:is(.tv-focused, :foc
 html.platform-android body.tv-nav-active .guide-channel-info:is(.tv-focused, :focus-visible),
 html.platform-android body.tv-nav-active .guide-channel-item:is(.tv-focused, :focus-visible),
 html.platform-android body.tv-nav-active [data-tv-row]:is(.tv-focused, :focus-visible),
-html.platform-android body.tv-nav-active .tv-profile-item:is(.tv-focused, :focus-visible) {
+html.platform-android body.tv-nav-active .tv-menu-item:is(.tv-focused, :focus-visible) {
   background: none !important;
   color: #ffffff !important;
   box-shadow: inset 5px 0 0 var(--tv-cursor) !important;
@@ -424,27 +368,6 @@ html.platform-android body h6,
 html.platform-android body [class*="title"],
 html.platform-android body [class*="name"] {
   font-weight: 400 !important;
-}
-
-/* Top bar: words only, larger. */
-html.platform-android .title-bar .segmented-btn svg {
-  display: none !important;
-}
-html.platform-android .title-bar .segmented-btn {
-  font-size: 21px !important;
-  font-weight: 300 !important;
-  padding: 6px 12px !important;
-  height: auto !important;
-  color: rgba(255, 255, 255, 0.72) !important;
-}
-
-html.platform-android .title-bar .segmented-btn.active,
-html.platform-android .title-bar .segmented-btn.tv-focused,
-html.platform-android .title-bar .segmented-btn:focus-visible {
-  color: #ffffff !important;
-}
-html.platform-android .title-bar-search-input {
-  font-size: 17px !important;
 }
 
 /* Guide, sidebars and Settings a size up. */

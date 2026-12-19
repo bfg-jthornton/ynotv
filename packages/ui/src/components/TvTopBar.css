@@ -1,0 +1,134 @@
+/* Android TV top bar (TvTopBar.tsx), laid out like a TV home screen: icons
+   in a row from the left, the name under the highlighted one, the app name
+   on the right. */
+.tv-top-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 100%;
+  padding: 0 28px 0 24px;
+  box-sizing: border-box;
+}
+
+.tv-top-btn {
+  position: relative;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  border-radius: 12px;
+  background: none;
+  color: rgba(255, 255, 255, 0.78);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.tv-top-btn svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The name sits under the icon without moving the row. */
+.tv-top-label {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 14px;
+  line-height: 1;
+  color: #ffffff;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.tv-top-btn.active .tv-top-label,
+.tv-top-btn:focus-visible .tv-top-label,
+.tv-top-btn.tv-focused .tv-top-label {
+  visibility: visible;
+}
+
+/* The open section: white icon with a blue line under it. */
+html.platform-android .tv-top-btn.active {
+  color: #ffffff;
+  box-shadow: none !important;
+}
+.tv-top-btn.active::after {
+  content: '';
+  position: absolute;
+  left: 9px;
+  right: 9px;
+  bottom: -2px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--tv-picked, #3b8eff);
+}
+html.platform-android body.tv-nav-active .tv-top-btn.active.tv-focused::after,
+html.platform-android body.tv-nav-active .tv-top-btn.active:focus-visible::after {
+  display: none;
+}
+
+/* Under the remote: a white tile with a dark icon. */
+html.platform-android body.tv-nav-active .tv-top-btn.tv-focused,
+html.platform-android body.tv-nav-active .tv-top-btn:focus-visible,
+html.platform-android .tv-menu-btn.open {
+  background: #ffffff !important;
+  color: #0b0e14 !important;
+  box-shadow: none !important;
+}
+
+.tv-top-wordmark {
+  margin-left: auto;
+  font-size: 24px;
+  font-weight: 300;
+  letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.9);
+  white-space: nowrap;
+}
+
+.tv-top-wordmark span {
+  font-weight: 400;
+  color: var(--tv-picked, #3b8eff);
+}
+
+/* The TV bar is taller than the desktop's 32px title bar, so the pages and
+   the section transition start below it. */
+html.platform-android {
+  --page-top: 64px;
+}
+
+html.platform-android .title-bar {
+  height: calc(env(safe-area-inset-top, 0px) + 64px) !important;
+  align-items: flex-start !important;
+  padding-top: calc(env(safe-area-inset-top, 0px) + 6px) !important;
+  box-sizing: border-box !important;
+  /* Above the pages, under popups such as Search (2000). */
+  z-index: 1500 !important;
+}
+
+html.platform-android .title-bar .tv-top-bar {
+  height: 44px;
+}
+
+html.platform-android .view-transition-container {
+  top: 64px !important;
+}
+
+/* Live TV's floating panels sit 16px under the bar, as they do on desktop. */
+html.platform-android.modern-ui-v3 .category-strip,
+html.platform-android.modern-ui-v3 .guide-panel {
+  top: 80px !important;
+  height: calc(100% - 96px) !important;
+}
+html.platform-android .hero-widgets-panel {
+  top: 80px !important;
+}

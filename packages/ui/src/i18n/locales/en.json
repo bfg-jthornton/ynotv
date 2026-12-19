@@ -270,7 +270,7 @@
     "searching": "Searching…",
     "selectAChannel": "Select a channel",
     "tvAddedToFavorites": "Added to Favorites",
-    "tvProfileMenu": "Profile",
+    "tvMainMenu": "Menu",
     "tvRemovedFromFavorites": "Removed from Favorites",
     "shiftHours": "Shift {{hours}}h",
     "showPlaylistName": "Show playlist name for each channel",
@@ -425,6 +425,9 @@
     "items": {
       "calendar": "Calendar",
       "cast": "Cast",
+      "home": "Home",
+      "news": "News",
+      "search": "Search",
       "dvr": "DVR",
       "jellyfin": "Jellyfin",
       "movies": "Movies",
@@ -682,6 +685,7 @@
       "views": {
         "last": "Last opened section",
         "none": "None (Default View)",
+        "home": "Home",
         "guide": "TV Guide (EPG)",
         "movies": "Movies",
         "series": "Series",
@@ -3230,6 +3234,14 @@
     "cast": "Cast",
     "recentlyWatched": "Recently Watched",
     "popular": "Popular",
+    "tvHome": {
+      "nextUp": "Next up for you",
+      "nextUpEmpty": "None yet. Start a series and its next episode shows here.",
+      "favouriteSeries": "Favourite Series",
+      "favouriteSeriesEmpty": "None yet. Favourite a series to keep it here.",
+      "trendingSeries": "Series Trending",
+      "trendingMovies": "Movies Trending"
+    },
     "newReleases": "New Releases",
     "featured": "Featured",
     "loadingContent": "Loading content...",

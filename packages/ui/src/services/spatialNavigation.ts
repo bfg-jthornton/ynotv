@@ -1616,6 +1616,11 @@ export function dispatchSpatialNav(action: SpatialDir | 'select' | 'back'): bool
         return true;
       }
       if (document.activeElement !== active) active.focus({ preventScroll: true });
+      // TV: OK on the channel that is already playing watches it full screen.
+      if (isAndroid && active.classList.contains('guide-channel-info') && active.closest('.guide-channel-row.currently-playing')) {
+        window.dispatchEvent(new CustomEvent('ynotv:navigate-view', { detail: { view: 'none' } }));
+        return true;
+      }
       const rowCb = active.hasAttribute('data-tv-row') ? rowCheckbox.get(active) : undefined;
       if (rowCb && rowCb.isConnected) {
         rowCb.click();

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { isAndroid } from '../utils/platform';
 import type { RetryState } from '../components/StreamRetryOverlay';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -1568,7 +1569,10 @@ export function usePlayback(options: UsePlaybackOptions): PlaybackState {
       });
 
       listen('mpv-end-file-error', () => {
-        if (!useEventBasedReconnectRef.current) {
+        // The TV's player (ExoPlayer) never recovers from an error by itself
+        // (a decoder failure on a glitchy stream just stops), so a live
+        // channel always reconnects there.
+        if (!useEventBasedReconnectRef.current && !isAndroid) {
           logInfo('[Retry] Ignoring mpv-end-file-error event (event-based reconnect disabled)');
           return;
         }
@@ -1586,7 +1590,7 @@ export function usePlayback(options: UsePlaybackOptions): PlaybackState {
         const reason = typeof e?.payload === 'string' && e.payload.trim()
           ? e.payload
           : 'unknown HTTP error';
-        if (!useEventBasedReconnectRef.current) {
+        if (!useEventBasedReconnectRef.current && !isAndroid) {
           logInfo(`[Retry] Ignoring mpv-http-error event (event-based reconnect disabled): ${reason}`);
           return;
         }

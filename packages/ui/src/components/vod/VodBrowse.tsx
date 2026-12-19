@@ -46,6 +46,9 @@ const VOD_POSTER_SIZE_PRESETS = [
   { value: 240, label: '3XL' },
 ] as const satisfies readonly PosterSizePreset[];
 
+/** Width of a TV card in the grid, in CSS px (the TV page is about 960px wide). */
+const TV_CARD_WIDTH = 176;
+
 type VodPosterSizeValue = (typeof VOD_POSTER_SIZE_PRESETS)[number]['value'];
 
 const VOD_BROWSE_SORT_KEYS: VodSortKey[] = ['added', 'name', 'year', 'rating', 'lastWatched'];
@@ -252,6 +255,19 @@ export function VodBrowse({
   );
 
   const cardDimensions = useMemo(() => {
+    if (isAndroid) {
+      // Wide TV tiles (TvMediaCard) with the title on the picture.
+      const cardWidth = TV_CARD_WIDTH;
+      const cardHeight = Math.round((cardWidth * 9) / 16);
+      return {
+        cardWidth,
+        cardHeight,
+        posterHeight: cardHeight,
+        infoHeight: 0,
+        itemWidth: cardWidth + 8,
+        itemHeight: cardHeight + 8,
+      };
+    }
     const cardWidth = posterSize;
     const posterHeight = Math.round(cardWidth * 1.5);
     const infoHeight = posterSize >= 180 ? 36 : posterSize >= 140 ? 32 : 30;
@@ -327,6 +343,7 @@ export function VodBrowse({
 
   const gridStyle = useMemo(() => ({
     '--vod-card-width': `${cardDimensions.cardWidth}px`,
+    '--tv-card-width': `${cardDimensions.cardWidth}px`,
     '--vod-card-height': `${cardDimensions.cardHeight}px`,
     '--vod-item-width': `${cardDimensions.itemWidth}px`,
     '--vod-item-height': `${cardDimensions.itemHeight}px`,

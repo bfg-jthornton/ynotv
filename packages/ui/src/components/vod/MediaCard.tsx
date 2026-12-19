@@ -11,6 +11,8 @@ import {
   overrideKey,
   applyVodMetadataOverride,
 } from '../../stores/vodMetadataOverridesStore';
+import { isAndroid } from '../../utils/platform';
+import { TvMediaCard } from './TvMediaCard';
 import './MediaCard.css';
 
 export interface MediaCardProps {
@@ -41,7 +43,7 @@ export interface MediaCardProps {
   index?: number;
 }
 
-export const MediaCard = memo(function MediaCard({ item, type, onClick, onRemove, size = 'medium', progressPercent, isRecentlyWatched, seasonNum, episodeNum, episodeTitle, isFavorited, onToggleFavorite, style, sourceName, categoryLabels, onPlayDirect, index }: MediaCardProps) {
+const DesktopMediaCard = memo(function MediaCard({ item, type, onClick, onRemove, size = 'medium', progressPercent, isRecentlyWatched, seasonNum, episodeNum, episodeTitle, isFavorited, onToggleFavorite, style, sourceName, categoryLabels, onPlayDirect, index }: MediaCardProps) {
   useTranslation();
   const [imageLoaded, setImageLoaded] = useState(false);
   const [imageError, setImageError] = useState(false);
@@ -262,5 +264,8 @@ export const MediaCard = memo(function MediaCard({ item, type, onClick, onRemove
     </div>
   );
 });
+
+/** Poster card: the wide TV-style tile on Android, the poster card elsewhere. */
+export const MediaCard = isAndroid ? TvMediaCard : DesktopMediaCard;
 
 export default MediaCard;

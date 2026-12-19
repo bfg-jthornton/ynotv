@@ -63,6 +63,10 @@ Feature gates are in `packages/ui/src/utils/platform.ts`.
 * A white underline under the highlighted item and a blue one under the chosen
   item. Sidebars and lists show a bar on the left instead. Nothing fills,
   grows or animates.
+* Movie and series cards are wide 16:9 tiles with the title written over the
+  bottom of the picture (playlist tags such as "EN -" and the year left off),
+  and a white frame around the highlighted one. Holding OK on a card adds or
+  removes it from Favorites.
 * Roboto Condensed Light in larger sizes, with tab names but no tab icons.
 * A TV home-screen top bar: a menu button, Search, then one icon per section
   (Home, Movies, Series, Live TV, Sports, News) and the app name on the right.

@@ -2,7 +2,7 @@
 .tv-home {
   position: absolute;
   inset: 0;
-  padding: 18px 0 40px 28px;
+  padding: 18px 0 40px 24px;
   box-sizing: border-box;
   overflow-y: auto;
   overflow-x: hidden;
@@ -12,8 +12,18 @@
   gap: 18px;
 }
 
+.tv-home__empty-row {
+  padding-left: 4px;
+}
+
 .tv-home__empty-row p {
   margin: 6px 0 0;
   font-size: 17px;
   color: rgba(255, 255, 255, 0.6);
+}
+
+/* Rows line up with the row titles at the page's left edge. */
+html.platform-android .tv-home .carousel__header,
+html.platform-android .tv-home .carousel__track {
+  padding-left: 4px !important;
 }

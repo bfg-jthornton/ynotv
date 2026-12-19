@@ -123,30 +123,24 @@ async function loadFavouriteSeries(favouriteIds: string[]): Promise<TvHomeRow<St
   return { items, episodes, loading: false };
 }
 
-/** "|EN| The Bear (2022) [4K]" -> "the bear" */
+/** "|EN| The Bear (2022) (US) [4K]" -> "the bear" */
 export function normaliseTitle(raw: string): string {
   return raw
     .toLowerCase()
     .replace(/^\s*(\|[^|]*\||\[[^\]]*\]|[a-z]{2,3}\s*[:|-])\s*/i, '')
-    .replace(/\(\d{4}\)|\[[^\]]*\]|\b(4k|uhd|fhd|hd|multi[- ]?sub)\b/g, '')
+    .replace(/\(\d{4}\)|\([a-z]{2,3}\)|\[[^\]]*\]|\b(4k|uhd|fhd|hd|multi[- ]?sub)\b/g, '')
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
 }
 
-async function playlistCopy<T extends StoredMovie | StoredSeries>(
-  table: 'vodMovies' | 'vodSeries',
-  title: string,
-): Promise<T | null> {
-  const like = `%${title.trim()}%`;
-  const rows = await select<T>(`SELECT * FROM ${table} WHERE name LIKE ? OR title LIKE ? LIMIT 8`, [like, like]);
-  const wanted = normaliseTitle(title);
-  return (
-    rows.find((r) => normaliseTitle(r.title || r.name || '') === wanted) ??
-    rows.find((r) => normaliseTitle(r.name || '') === wanted) ??
-    null
-  );
-}
+/** Titles looked up per query: each LIKE adds about 0.1s on a TV. */
+const TRENDING_BATCH = 20;
 
+/**
+ * The playlist's copy of each title, by normalised name. One query per batch
+ * of titles (a scan of the whole table), stopping once the row is full.
+ * With several copies (languages, 4K) the one in the TV's language wins.
+ */
 async function loadTrending<T extends StoredMovie | StoredSeries>(
   baseUrl: string | undefined,
   type: 'movie' | 'series',
@@ -155,21 +149,52 @@ async function loadTrending<T extends StoredMovie | StoredSeries>(
   const done = (items: T[]): TvHomeRow<T> => ({ items, episodes: new Map(), loading: false });
   if (!baseUrl) return done([]);
   const resp = await fetchCatalog(baseUrl, type, 'top', { limit: String(TRENDING_FETCH) });
-  const metas: StremioMetaPreview[] = resp?.metas ?? [];
+  const metas = (resp?.metas ?? []).filter((m: StremioMetaPreview) => !!m.name?.trim());
   const table = type === 'movie' ? 'vodMovies' : 'vodSeries';
-  const items: T[] = [];
+  const idColumn = type === 'movie' ? 'stream_id' : 'series_id';
+  const lang = (navigator.language || 'en').slice(0, 2).toUpperCase();
+  const langPrefix = new RegExp(`^\\W*${lang}\\b`, 'i');
+  const prefersLang = (name: string) => langPrefix.test(name);
+
+  const picks: { id: string; background?: string }[] = [];
   const seen = new Set<string>();
-  for (const meta of metas) {
-    if (items.length >= TV_HOME_ROW_SIZE) break;
-    if (!meta.name) continue;
-    const copy = await playlistCopy<T>(table, meta.name);
-    if (!copy) continue;
-    const id = type === 'movie' ? (copy as StoredMovie).stream_id : (copy as StoredSeries).series_id;
-    if (seen.has(id) || isFavourite(id)) continue;
-    seen.add(id);
-    items.push(copy);
+  for (let i = 0; i < metas.length && picks.length < TV_HOME_ROW_SIZE; i += TRENDING_BATCH) {
+    const batch: StremioMetaPreview[] = metas.slice(i, i + TRENDING_BATCH);
+    const rows = await select<{ id: string; name: string }>(
+      `SELECT ${idColumn} AS id, name FROM ${table} WHERE ${batch.map(() => 'name LIKE ?').join(' OR ')}`,
+      batch.map((m) => `%${m.name!.trim()}%`),
+    );
+    const byTitle = new Map<string, { id: string; name: string }[]>();
+    for (const row of rows) {
+      const key = normaliseTitle(row.name || '');
+      byTitle.set(key, [...(byTitle.get(key) ?? []), row]);
+    }
+    for (const meta of batch) {
+      if (picks.length >= TV_HOME_ROW_SIZE) break;
+      const copies = (byTitle.get(normaliseTitle(meta.name!)) ?? []).filter(
+        (c) => !seen.has(c.id) && !isFavourite(c.id),
+      );
+      if (!copies.length) continue;
+      const copy = copies.find((c) => prefersLang(c.name)) ?? copies[0];
+      seen.add(copy.id);
+      picks.push({ id: copy.id, background: meta.background });
+    }
   }
-  return done(items);
+  if (!picks.length) return done([]);
+
+  const full = await select<T>(
+    `SELECT * FROM ${table} WHERE ${idColumn} IN (${picks.map(() => '?').join(',')})`,
+    picks.map((p) => p.id),
+  );
+  const byId = new Map(full.map((row) => [String((row as unknown as Record<string, unknown>)[idColumn]), row]));
+  return done(
+    picks.flatMap(({ id, background }) => {
+      const row = byId.get(id);
+      if (!row) return [];
+      // The feed's wide picture suits the TV's wide cards better than the poster.
+      return [background ? ({ ...row, _tvBackdrop: background } as T) : row];
+    }),
+  );
 }
 
 export function useTvHome() {

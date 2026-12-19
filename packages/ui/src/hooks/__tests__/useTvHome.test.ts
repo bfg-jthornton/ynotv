@@ -12,3 +12,9 @@ describe('normaliseTitle', () => {
     expect(normaliseTitle('Dexter: Resurrection')).not.toBe(normaliseTitle('Dexter'));
   });
 });
+
+describe('normaliseTitle with country tags', () => {
+  it('drops a trailing country code', () => {
+    expect(normaliseTitle('FR - Wayward Pines (2015) (US)')).toBe('wayward pines');
+  });
+});

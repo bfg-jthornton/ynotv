@@ -120,8 +120,10 @@ let holdFired = false;
 
 /** What holding OK does on the highlighted item, if anything. */
 function holdActionFor(el: Element | null): (() => void) | null {
-  const row = el && typeof el.closest === 'function' ? el.closest<HTMLElement>('.guide-channel-row') : null;
-  const star = row?.querySelector<HTMLElement>('.favorite-btn');
+  // A guide channel's star, or a movie or series card's favourite button.
+  const holder =
+    el && typeof el.closest === 'function' ? el.closest<HTMLElement>('.guide-channel-row, .media-card') : null;
+  const star = holder?.querySelector<HTMLElement>('.favorite-btn, .media-card__fav-btn');
   if (!star) return null;
   return () => {
     const wasFavorite = star.classList.contains('favorited');

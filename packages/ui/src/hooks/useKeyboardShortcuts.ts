@@ -18,7 +18,7 @@ import type { View } from './useNavigation';
 import { Bridge } from '../services/tauri-bridge';
 import { parseCategoryIds } from './useChannels';
 import { useSettingsStore } from '../stores/settingsStore';
-import { supportsDvr, supportsJellyfinEmbed } from '../utils/platform';
+import { isAndroid, supportsDvr, supportsJellyfinEmbed } from '../utils/platform';
 
 export interface UseKeyboardShortcutsOptions {
     // --- Current state values (accessed via latest ref pattern) ---
@@ -287,6 +287,12 @@ export function useKeyboardShortcuts(options: UseKeyboardShortcutsOptions): void
                 }
             } else if (matches('close', key, code)) {
                 e.preventDefault();
+                // TV: a keyboard's Esc is the remote's Back. Escapes the app
+                // sends itself (to close a popup) are left to that popup.
+                if (isAndroid) {
+                    if ((e as Partial<KeyboardEvent>).isTrusted) window.__ynotvTvBack?.();
+                    return;
+                }
                 if (showShortcutsOverlay) {
                     setShowShortcutsOverlay(false);
                     return;

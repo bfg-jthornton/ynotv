@@ -2116,6 +2116,14 @@ function useTmdbPresencePoster(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeView]);
 
+  // TV: the desktop start screen (widgets over an empty player) has nothing
+  // to offer with no channel or film, so the TV shows Home instead.
+  useEffect(() => {
+    if (!isAndroid || activeView !== 'none' || currentChannel || vodInfo || isRestoring || error) return;
+    const t = setTimeout(() => setActiveView('home'), 400);
+    return () => clearTimeout(t);
+  }, [activeView, currentChannel, vodInfo, isRestoring, error, setActiveView]);
+
   const returnToVodSeries = useCallback(async (info: import('./types/media').VodPlayInfo, completedDuration?: number) => {
     const series = info.seriesId ? await db.vodSeries.get(info.seriesId) : undefined;
     await handleStop(undefined, completedDuration);
@@ -5576,7 +5584,10 @@ function useTmdbPresencePoster(
             curView === 'nuvio'
           ) {
             if (tvNothingBehind) {
-              tvPromptExit();
+              // TV: sections sit under Home; Back on Home leaves the app.
+              setView('home');
+              setCats(false);
+              setTimeout(() => focusViewOnOpen(), 120);
             } else {
               setView('none');
               setCats(false);
@@ -5586,7 +5597,9 @@ function useTmdbPresencePoster(
               setTrans(false);
               setCats(!catHidden);
             } else if (tvNothingBehind) {
-              tvPromptExit();
+              setView('home');
+              setCats(false);
+              setTimeout(() => focusViewOnOpen(), 120);
             } else {
               setView('none');
               setCats(false);
@@ -6793,7 +6806,7 @@ function useTmdbPresencePoster(
           />
         )}
 
-        {!currentChannel && !error && !isRestoring && activeView === 'none' && (
+        {!isAndroid && !currentChannel && !error && !isRestoring && activeView === 'none' && (
           <div className="placeholder">
             <Logo className="placeholder__logo" />
             {(channelSyncing || vodSyncing || tmdbMatching) ? (
@@ -7045,7 +7058,7 @@ function useTmdbPresencePoster(
       )}
 
       {/* Hero Screen Widgets Sidebar Panel */}
-      {activeView === 'none' && !currentChannel && !error && !isRestoring && multiviewLayout !== 'sbs' && multiviewLayout !== 'bigbottom' && multiviewLayout !== '2x2' && (
+      {!isAndroid && activeView === 'none' && !currentChannel && !error && !isRestoring && multiviewLayout !== 'sbs' && multiviewLayout !== 'bigbottom' && multiviewLayout !== '2x2' && (
         <HeroWidgetsPanel
           sportsWidget={sportsOverlayWidget}
           sportsLiveSidebarWidget={sportsLiveSidebarWidget}

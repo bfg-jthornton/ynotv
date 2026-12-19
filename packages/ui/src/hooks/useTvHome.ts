@@ -252,6 +252,35 @@ const lastRows: {
   trendingMovies?: TvHomeRow<StoredMovie>;
 } = {};
 
+/**
+ * Trending rows are also saved on the device, so Home shows them as soon as
+ * the app opens (the lookups wait behind the channel and guide loading that
+ * follows a launch) and swaps in the fresh ones when they arrive.
+ */
+const TRENDING_STORE_KEY = 'ynotv.tvHome.trending.v1';
+
+type SavedTrending = { series?: StoredSeries[]; movies?: StoredMovie[] };
+
+function readSavedTrending(): SavedTrending {
+  try {
+    return JSON.parse(localStorage.getItem(TRENDING_STORE_KEY) || '{}') as SavedTrending;
+  } catch {
+    return {};
+  }
+}
+
+function saveTrending(part: SavedTrending) {
+  try {
+    localStorage.setItem(TRENDING_STORE_KEY, JSON.stringify({ ...readSavedTrending(), ...part }));
+  } catch {
+    // Storage full or unavailable: the rows just load from scratch next time.
+  }
+}
+
+function savedRow<T>(items: T[] | undefined): TvHomeRow<T> | undefined {
+  return items?.length ? { items, episodes: new Map(), loading: false } : undefined;
+}
+
 export function useTvHome() {
   const favourites = useVodFavoritesStore((s) => s.favorites);
   const addons = useStremioAddonStore((s) => s.addons);
@@ -262,10 +291,10 @@ export function useTvHome() {
     () => lastRows.favouriteSeries ?? emptyRow(),
   );
   const [trendingSeries, setTrendingSeries] = useState<TvHomeRow<StoredSeries>>(
-    () => lastRows.trendingSeries ?? emptyRow(),
+    () => lastRows.trendingSeries ?? savedRow(readSavedTrending().series) ?? emptyRow(),
   );
   const [trendingMovies, setTrendingMovies] = useState<TvHomeRow<StoredMovie>>(
-    () => lastRows.trendingMovies ?? emptyRow(),
+    () => lastRows.trendingMovies ?? savedRow(readSavedTrending().movies) ?? emptyRow(),
   );
 
   const favouriteSeriesIds = favourites.filter((f) => f.type === 'series').map((f) => f.id);
@@ -294,11 +323,18 @@ export function useTvHome() {
         loadFavouriteSeries(favouriteSeriesIds),
       );
       await settle(
-        (row) => setTrendingSeries((lastRows.trendingSeries = row)),
+        (row) => {
+          // An empty refresh (feed down, addons still loading) keeps what is shown.
+          setTrendingSeries((prev) => (lastRows.trendingSeries = row.items.length || !prev.items.length ? row : prev));
+          if (row.items.length) saveTrending({ series: row.items });
+        },
         loadTrending<StoredSeries>(cinemetaUrl, 'series', (id) => favSeries.has(id)),
       );
       await settle(
-        (row) => setTrendingMovies((lastRows.trendingMovies = row)),
+        (row) => {
+          setTrendingMovies((prev) => (lastRows.trendingMovies = row.items.length || !prev.items.length ? row : prev));
+          if (row.items.length) saveTrending({ movies: row.items });
+        },
         loadTrending<StoredMovie>(cinemetaUrl, 'movie', (id) => favMovies.has(id)),
       );
     })();

@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import i18n from '../i18n';
+import { useToastStore } from '../stores/toastStore';
 import { isMouseBackButtonActive } from '../constants/shortcuts';
 import { useSettingsStore } from '../stores/settingsStore';
 import { HeroSection } from './vod/HeroSection';
@@ -161,6 +162,22 @@ interface VodPageProps {
   onClose?: () => void;
   vodPlayerMode?: VodPlayerMode;
   onSelectVodPlayerMode?: (mode: VodPlayerMode) => void;
+}
+
+
+/** Playlist titles matching a suggestion's title (at most 2: enough to decide). */
+async function findPlaylistCopies(type: VodType, title: string): Promise<MediaItem[]> {
+  try {
+    const dbInstance = await (db as any).dbPromise;
+    const table = type === 'movie' ? 'vodMovies' : 'vodSeries';
+    const like = `%${title.trim()}%`;
+    return (await dbInstance.select(
+      `SELECT * FROM ${table} WHERE name LIKE ? OR title LIKE ? LIMIT 2`,
+      [like, like]
+    )) as MediaItem[];
+  } catch {
+    return [{} as MediaItem, {} as MediaItem]; // unknown: fall back to the search list
+  }
 }
 
 export function VodPage({ type, onPlay, onClose, vodPlayerMode, onSelectVodPlayerMode }: VodPageProps) {
@@ -622,11 +639,25 @@ export function VodPage({ type, onPlay, onClose, vodPlayerMode, onSelectVodPlaye
     if (item.source_id === 'tmdb' || item.source_id === 'cinemeta') {
       const title = item.title || item.name || '';
       if (title) {
-        setPrevViewState({ categoryId: selectedCategoryId, service: selectedService });
-        setSearchQuery(title);
-        setSelectedCategoryId('all');
-        setSelectedItem(null);
-        setSelectedSeason(undefined);
+        // A suggestion (Popular, Top Rated) opens straight on the playlist's
+        // copy when there is exactly one, says so when there is none, and
+        // lists the copies when there are several (languages, 4K).
+        void findPlaylistCopies(type, title).then((copies) => {
+          if (copies.length === 1) {
+            setSelectedSeason(undefined);
+            setSelectedItem(copies[0]);
+            return;
+          }
+          if (copies.length === 0) {
+            useToastStore.getState().addToast(i18n.t('vod:notInPlaylist', { title }), 'error');
+            return;
+          }
+          setPrevViewState({ categoryId: selectedCategoryId, service: selectedService });
+          setSearchQuery(title);
+          setSelectedCategoryId('all');
+          setSelectedItem(null);
+          setSelectedSeason(undefined);
+        });
       }
       return;
     }

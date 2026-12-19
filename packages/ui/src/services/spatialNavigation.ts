@@ -1660,6 +1660,8 @@ export function dispatchSpatialNav(action: SpatialDir | 'select' | 'back'): bool
         active.classList.contains('channel-item') ||
         active.classList.contains('movie-card') ||
         active.classList.contains('series-card') ||
+        // A poster opens its page; its hover play icon is a mouse shortcut.
+        active.classList.contains('media-card') ||
         active.classList.contains('sports-card') ||
         active.classList.contains('program-block') ||
         active.classList.contains('playlist-card') ||

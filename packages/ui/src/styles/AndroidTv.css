@@ -395,3 +395,8 @@ html.platform-android .guide-program-title {
   font-size: 22px !important;
   line-height: 1.2 !important;
 }
+
+/* Row arrows are for a mouse; the remote scrolls a row by moving along it. */
+html.platform-android .carousel__nav-btn {
+  display: none !important;
+}

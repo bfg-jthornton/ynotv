@@ -3153,6 +3153,7 @@
     "gameCount_zero": "({{count}} games)"
   },
   "vod": {
+    "notInPlaylist": "{{title}} isn't in your playlist",
     "itemCount_one": "{{count}} item",
     "itemCount_other": "{{count}} items",
     "sort": "Sort:",

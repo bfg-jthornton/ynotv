@@ -6,6 +6,7 @@
  * virtualization for 60fps controller/remote navigation.
  */
 
+import { isAndroid } from '../../utils/platform';
 import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { VirtualGrid, type VirtualGridHandle } from '../common/VirtualGrid';
 import { PosterSizeSlider, type PosterSizePreset } from '../PosterSizeSlider';
@@ -20,6 +21,7 @@ import {
   useCurrentLetter,
   useLazyStalkerLoader,
   useVodLastWatchedMap,
+  TV_VOD_LIST_CAP,
 } from '../../hooks/useVod';
 import { useVodFavoritesStore } from '../../stores/vodFavoritesStore';
 import { useSourceNameMap } from '../../hooks/useChannels';
@@ -346,6 +348,19 @@ export function VodBrowse({
     );
   }
 
+  // A first load can take a while on a big library (half a minute for All
+  // Movies on a TV); say so in the middle of the page rather than show "0".
+  if (loading && items.length === 0) {
+    return (
+      <div className="vod-browse vod-browse--empty">
+        <div className="vod-browse__loading">
+          <div className="vod-browse__spinner" />
+          <span>{i18n.t('common:loading')}</span>
+        </div>
+      </div>
+    );
+  }
+
   if (!loading && !lazyLoading && items.length === 0) {
     return (
       <div className="vod-browse vod-browse--empty">
@@ -370,6 +385,9 @@ export function VodBrowse({
         <div className="vod-browse__toolbar-left">
           <span className="vod-browse__category-name">{categoryName}</span>
           <span className="vod-browse__item-count">{i18n.t('vod:itemCount', { count: sortedItems.length })}</span>
+          {isAndroid && sortedItems.length >= TV_VOD_LIST_CAP && (
+            <span className="vod-browse__item-count">{i18n.t('vod:tvListCapped')}</span>
+          )}
         </div>
         <div className="vod-browse__toolbar-right">
           {lazyLoading && hasCache && message && (

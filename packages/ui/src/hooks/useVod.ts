@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { isAndroid } from '../utils/platform';
 import i18n, { translateNativeError } from '../i18n';
 import { dbEvents } from '../db/sqlite-adapter';
 import { useLiveQuery } from './useSqliteLiveQuery';
@@ -29,6 +30,14 @@ import type { LocalEntry } from '../services/local-library/types';
 // ===========================================================================
 // Movies Hooks
 // ===========================================================================
+
+/**
+ * A TV's WebView runs out of memory holding a whole provider's library (the
+ * Sony crashed opening All Series, 25,713 titles), so a list there stops at
+ * this many; search or a category narrows it.
+ */
+export const TV_VOD_LIST_CAP = 5000;
+const TV_LIST_LIMIT = isAndroid ? ` LIMIT ${TV_VOD_LIST_CAP}` : '';
 
 /**
  * Query movies with optional category filter and search
@@ -681,7 +690,7 @@ export function useWindowedMovies(
            FROM vodMovies m 
            LEFT JOIN json_each(m.category_ids) AS cat ON json_valid(m.category_ids) AND m.category_ids != '[]'
            WHERE ${finalWhere} 
-           ORDER BY ${orderColumn} ${orderDir}`,
+           ORDER BY ${orderColumn} ${orderDir}${TV_LIST_LIMIT}`,
           finalParams
         );
 
@@ -869,7 +878,7 @@ export function useWindowedSeries(
            FROM vodSeries s 
            LEFT JOIN json_each(s.category_ids) AS cat ON json_valid(s.category_ids)
            WHERE ${whereClause} 
-           ORDER BY ${orderColumn} ${orderDir}`,
+           ORDER BY ${orderColumn} ${orderDir}${TV_LIST_LIMIT}`,
           params
         );
 
@@ -1561,6 +1570,7 @@ export function useRecentlyWatchedSeries(limit = 20) {
 // ============================================================================
 
 import { getSeriesEpisodeProgress } from '../db';
+
 
 export interface EpisodeProgress {
   episodeId: string;

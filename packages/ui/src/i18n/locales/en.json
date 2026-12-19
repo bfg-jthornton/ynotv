@@ -3153,6 +3153,7 @@
     "gameCount_zero": "({{count}} games)"
   },
   "vod": {
+    "tvListCapped": "· the first 5,000 — search or pick a category for the rest",
     "notInPlaylist": "{{title}} isn't in your playlist",
     "itemCount_one": "{{count}} item",
     "itemCount_other": "{{count}} items",

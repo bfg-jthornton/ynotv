@@ -12,6 +12,12 @@
   gap: 18px;
 }
 
+/* Rows keep their full height and the page scrolls; squeezed to fit, a row
+   clips the bottom of its cards, titles included. */
+.tv-home > * {
+  flex-shrink: 0;
+}
+
 .tv-home__empty-row {
   padding-left: 4px;
 }

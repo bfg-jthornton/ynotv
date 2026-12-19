@@ -133,13 +133,61 @@ export function normaliseTitle(raw: string): string {
     .trim();
 }
 
-/** Titles looked up per query: each LIKE adds about 0.1s on a TV. */
+/** Titles looked up per LIKE query on the slow path: each adds about 0.1s on a TV. */
 const TRENDING_BATCH = 20;
 
+type NameRow = { id: string; name: string };
+
+const MAX_CHAR = String.fromCharCode(0xffff);
+
 /**
- * The playlist's copy of each title, by normalised name. One query per batch
- * of titles (a scan of the whole table), stopping once the row is full.
- * With several copies (languages, 4K) the one in the TV's language wins.
+ * Playlist rows whose name starts with one of the titles, after the usual
+ * language prefixes ("EN - Dune", "|EN| Dune", "Dune"). Uses the name index:
+ * about 0.1s for 50 titles on a TV, where a LIKE '%title%' search reads the
+ * whole table (several seconds per batch on 100,000 movies).
+ */
+async function rowsByPrefix(table: string, idColumn: string, titles: string[], lang: string): Promise<NameRow[]> {
+  const prefixes = [`${lang} - `, `|${lang}| `, `${lang}: `, `${lang} | `, ''];
+  const conds: string[] = [];
+  const values: string[] = [];
+  for (const title of titles) {
+    for (const prefix of prefixes) {
+      conds.push('(name >= ? AND name < ?)');
+      // Every name that starts with prefix + title sorts below this bound.
+      values.push(prefix + title, `${prefix}${title}${MAX_CHAR}`);
+    }
+  }
+  return select<NameRow>(`SELECT ${idColumn} AS id, name FROM ${table} WHERE ${conds.join(' OR ')}`, values);
+}
+
+/** The slow path, for playlists that name titles some other way. */
+async function rowsByLike(table: string, idColumn: string, titles: string[]): Promise<NameRow[]> {
+  const rows: NameRow[] = [];
+  for (let i = 0; i < titles.length; i += TRENDING_BATCH) {
+    const batch = titles.slice(i, i + TRENDING_BATCH);
+    rows.push(
+      ...(await select<NameRow>(
+        `SELECT ${idColumn} AS id, name FROM ${table} WHERE ${batch.map(() => 'name LIKE ?').join(' OR ')}`,
+        batch.map((t) => `%${t}%`),
+      )),
+    );
+  }
+  return rows;
+}
+
+function groupByTitle(rows: NameRow[]): Map<string, NameRow[]> {
+  const byTitle = new Map<string, NameRow[]>();
+  for (const row of rows) {
+    const key = normaliseTitle(row.name || '');
+    byTitle.set(key, [...(byTitle.get(key) ?? []), row]);
+  }
+  return byTitle;
+}
+
+/**
+ * The playlist's copy of each trending title, matched on the normalised name.
+ * With several copies the one from the same year, then the one in the TV's
+ * language, wins.
  */
 async function loadTrending<T extends StoredMovie | StoredSeries>(
   baseUrl: string | undefined,
@@ -149,36 +197,35 @@ async function loadTrending<T extends StoredMovie | StoredSeries>(
   const done = (items: T[]): TvHomeRow<T> => ({ items, episodes: new Map(), loading: false });
   if (!baseUrl) return done([]);
   const resp = await fetchCatalog(baseUrl, type, 'top', { limit: String(TRENDING_FETCH) });
-  const metas = (resp?.metas ?? []).filter((m: StremioMetaPreview) => !!m.name?.trim());
+  const metas: StremioMetaPreview[] = (resp?.metas ?? []).filter((m: StremioMetaPreview) => !!m.name?.trim());
+  const titles = metas.map((m) => m.name!.trim());
   const table = type === 'movie' ? 'vodMovies' : 'vodSeries';
   const idColumn = type === 'movie' ? 'stream_id' : 'series_id';
   const lang = (navigator.language || 'en').slice(0, 2).toUpperCase();
   const langPrefix = new RegExp(`^\\W*${lang}\\b`, 'i');
-  const prefersLang = (name: string) => langPrefix.test(name);
+
+  let rows = await rowsByPrefix(table, idColumn, titles, lang);
+  let byTitle = groupByTitle(rows);
+  const found = titles.filter((t) => byTitle.has(normaliseTitle(t))).length;
+  if (found < Math.min(TV_HOME_ROW_SIZE, titles.length) / 2) {
+    rows = [...rows, ...(await rowsByLike(table, idColumn, titles))];
+    byTitle = groupByTitle(rows);
+  }
 
   const picks: { id: string; background?: string }[] = [];
   const seen = new Set<string>();
-  for (let i = 0; i < metas.length && picks.length < TV_HOME_ROW_SIZE; i += TRENDING_BATCH) {
-    const batch: StremioMetaPreview[] = metas.slice(i, i + TRENDING_BATCH);
-    const rows = await select<{ id: string; name: string }>(
-      `SELECT ${idColumn} AS id, name FROM ${table} WHERE ${batch.map(() => 'name LIKE ?').join(' OR ')}`,
-      batch.map((m) => `%${m.name!.trim()}%`),
+  for (const meta of metas) {
+    if (picks.length >= TV_HOME_ROW_SIZE) break;
+    const copies = (byTitle.get(normaliseTitle(meta.name!)) ?? []).filter(
+      (c) => !seen.has(c.id) && !isFavourite(c.id),
     );
-    const byTitle = new Map<string, { id: string; name: string }[]>();
-    for (const row of rows) {
-      const key = normaliseTitle(row.name || '');
-      byTitle.set(key, [...(byTitle.get(key) ?? []), row]);
-    }
-    for (const meta of batch) {
-      if (picks.length >= TV_HOME_ROW_SIZE) break;
-      const copies = (byTitle.get(normaliseTitle(meta.name!)) ?? []).filter(
-        (c) => !seen.has(c.id) && !isFavourite(c.id),
-      );
-      if (!copies.length) continue;
-      const copy = copies.find((c) => prefersLang(c.name)) ?? copies[0];
-      seen.add(copy.id);
-      picks.push({ id: copy.id, background: meta.background });
-    }
+    if (!copies.length) continue;
+    const year = String(meta.year ?? meta.releaseInfo ?? '').slice(0, 4);
+    const sameYear = year ? copies.filter((c) => c.name.includes(year)) : [];
+    const pool = sameYear.length ? sameYear : copies;
+    const copy = pool.find((c) => langPrefix.test(c.name)) ?? pool[0];
+    seen.add(copy.id);
+    picks.push({ id: copy.id, background: meta.background });
   }
   if (!picks.length) return done([]);
 
@@ -197,15 +244,29 @@ async function loadTrending<T extends StoredMovie | StoredSeries>(
   );
 }
 
+/** The last rows shown, so going back to Home shows them at once while they refresh. */
+const lastRows: {
+  nextUp?: TvHomeRow<StoredSeries>;
+  favouriteSeries?: TvHomeRow<StoredSeries>;
+  trendingSeries?: TvHomeRow<StoredSeries>;
+  trendingMovies?: TvHomeRow<StoredMovie>;
+} = {};
+
 export function useTvHome() {
   const favourites = useVodFavoritesStore((s) => s.favorites);
   const addons = useStremioAddonStore((s) => s.addons);
   const cinemetaUrl = addons.find((a) => a.id === 'com.linvo.cinemeta' || a.baseUrl.includes('cinemeta'))?.baseUrl;
 
-  const [nextUp, setNextUp] = useState<TvHomeRow<StoredSeries>>(emptyRow);
-  const [favouriteSeries, setFavouriteSeries] = useState<TvHomeRow<StoredSeries>>(emptyRow);
-  const [trendingSeries, setTrendingSeries] = useState<TvHomeRow<StoredSeries>>(emptyRow);
-  const [trendingMovies, setTrendingMovies] = useState<TvHomeRow<StoredMovie>>(emptyRow);
+  const [nextUp, setNextUp] = useState<TvHomeRow<StoredSeries>>(() => lastRows.nextUp ?? emptyRow());
+  const [favouriteSeries, setFavouriteSeries] = useState<TvHomeRow<StoredSeries>>(
+    () => lastRows.favouriteSeries ?? emptyRow(),
+  );
+  const [trendingSeries, setTrendingSeries] = useState<TvHomeRow<StoredSeries>>(
+    () => lastRows.trendingSeries ?? emptyRow(),
+  );
+  const [trendingMovies, setTrendingMovies] = useState<TvHomeRow<StoredMovie>>(
+    () => lastRows.trendingMovies ?? emptyRow(),
+  );
 
   const favouriteSeriesIds = favourites.filter((f) => f.type === 'series').map((f) => f.id);
   const favouriteKey = favourites.map((f) => `${f.type}:${f.id}`).join(',');
@@ -227,10 +288,19 @@ export function useTvHome() {
     // One after another: the TV's database handles one query at a time well,
     // and the top rows matter most.
     void (async () => {
-      await settle(setNextUp, loadNextUp());
-      await settle(setFavouriteSeries, loadFavouriteSeries(favouriteSeriesIds));
-      await settle(setTrendingSeries, loadTrending<StoredSeries>(cinemetaUrl, 'series', (id) => favSeries.has(id)));
-      await settle(setTrendingMovies, loadTrending<StoredMovie>(cinemetaUrl, 'movie', (id) => favMovies.has(id)));
+      await settle((row) => setNextUp((lastRows.nextUp = row)), loadNextUp());
+      await settle(
+        (row) => setFavouriteSeries((lastRows.favouriteSeries = row)),
+        loadFavouriteSeries(favouriteSeriesIds),
+      );
+      await settle(
+        (row) => setTrendingSeries((lastRows.trendingSeries = row)),
+        loadTrending<StoredSeries>(cinemetaUrl, 'series', (id) => favSeries.has(id)),
+      );
+      await settle(
+        (row) => setTrendingMovies((lastRows.trendingMovies = row)),
+        loadTrending<StoredMovie>(cinemetaUrl, 'movie', (id) => favMovies.has(id)),
+      );
     })();
     return () => {
       active = false;

@@ -11,9 +11,7 @@ import { readFileSync } from 'fs';
  * every build (the minifier renames variables), so every update re-ran it.
  */
 function dbSchemaSourceHash(): string {
-  const source = readFileSync(path.resolve(__dirname, 'src/db/index.ts'), 'utf8').replace(/
-/g, '
-');
+  const source = readFileSync(path.resolve(__dirname, 'src/db/index.ts'), 'utf8').replace(/\r\n/g, '\n');
   const start = source.indexOf('private async applySchema(');
   const end = source.indexOf('private async cleanUpOrphans(');
   if (start < 0 || end < start) throw new Error('db/index.ts: applySchema not found for the schema hash');

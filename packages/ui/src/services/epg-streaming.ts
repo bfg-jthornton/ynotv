@@ -251,6 +251,11 @@ export function getEpgUrlCandidates(
  * @param onProgress - Optional callback for progress updates
  * @returns Parse result with statistics
  */
+/** A URL for the log: no query (Xtream's username and password) or user:pass@. */
+function logSafeUrl(url: string): string {
+  return url.split(/[?#]/)[0].replace(/\/\/[^/@]*@/, '//');
+}
+
 export async function streamParseEpg(
   sourceId: string,
   sourceName: string,
@@ -279,7 +284,7 @@ export async function streamParseEpg(
 
   for (let i = 0; i < urlsToTry.length; i++) {
     const currentUrl = urlsToTry[i];
-    console.log(`[Streaming EPG] (${i + 1}/${urlsToTry.length}) Streaming from: ${currentUrl}`);
+    console.log(`[Streaming EPG] (${i + 1}/${urlsToTry.length}) Streaming from: ${logSafeUrl(currentUrl)}`);
 
     // Set up progress listener
     let unsubscribe: (() => void) | null = null;
@@ -422,7 +427,7 @@ export async function streamParseEpgMulti(
 
   for (let i = 0; i < urlsToTry.length; i++) {
     const currentUrl = urlsToTry[i];
-    console.log(`[Streaming EPG Multi] (${i + 1}/${urlsToTry.length}) Streaming from: ${currentUrl}`);
+    console.log(`[Streaming EPG Multi] (${i + 1}/${urlsToTry.length}) Streaming from: ${logSafeUrl(currentUrl)}`);
 
     try {
       console.time(`stream-parse-epg-multi-${i}`);

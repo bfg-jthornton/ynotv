@@ -78,6 +78,20 @@ const PROGRESS_INTERVAL: usize = 5;
 
 /// Parse XMLTV date format: YYYYMMDDHHmmss +0000 -> ISO 8601
 /// Returns the original string if parsing fails
+/// A URL for the log: no query (Xtream puts the username and password there)
+/// and no `user:pass@`.
+fn log_safe_url(url: &str) -> String {
+    let no_query = url.split(['?', '#']).next().unwrap_or("");
+    match no_query.split_once("://") {
+        Some((scheme, rest)) => {
+            let (host, path) = rest.split_once('/').map_or((rest, ""), |(h, p)| (h, p));
+            let host = host.rsplit_once('@').map_or(host, |(_, h)| h);
+            if path.is_empty() { format!("{scheme}://{host}") } else { format!("{scheme}://{host}/{path}") }
+        }
+        None => no_query.to_string(),
+    }
+}
+
 fn parse_xmltv_date(date_str: &str) -> String {
     // XMLTV format: YYYYMMDDHHmmss +0000 (timezone is optional)
     // Examples: "20240223020000 +0000" or "20240223020000" or "20240223020000+0000"
@@ -1044,7 +1058,7 @@ pub async fn stream_parse_epg<R: tauri::Runtime>(
 
     info!(
         "[EPG TIMING] source=\"{}\" url=\"{}\" download_ms={} decompress_ms={} parse_ms={} insert_ms={} lock_wait_ms={} total_ms={} bytes={} programs={} matched={} inserted={} unmatched_channels={}",
-        src_ctx, epg_url,
+        src_ctx, log_safe_url(&epg_url),
         result.download_ms, result.decompress_ms, result.parse_ms, result.insert_ms,
         result.lock_wait_ms,
         result.duration_ms, result.bytes_processed,
@@ -1608,7 +1622,7 @@ pub async fn stream_parse_epg_multi<R: tauri::Runtime>(
 
         info!(
             "[EPG TIMING] source=\"{}\" url=\"{}\" download_ms={} decompress_ms={} parse_ms={} insert_ms={} lock_wait_ms={} total_ms={} bytes={} programs={} matched={} inserted={} unmatched_channels={}",
-            sid, epg_url,
+            sid, log_safe_url(&epg_url),
             result.download_ms, result.decompress_ms, result.parse_ms, result.insert_ms,
             result.lock_wait_ms,
             result.duration_ms, result.bytes_processed,
@@ -6061,5 +6075,17 @@ mod tests {
             0,
             "advanced matching off: no display-name merge, so no alias match"
         );
+    }
+}
+
+#[cfg(test)]
+mod log_safe_url_tests {
+    use super::log_safe_url;
+
+    #[test]
+    fn drops_credentials() {
+        assert_eq!(log_safe_url("http://h.tv:8080/xmltv.php?username=u&password=p"), "http://h.tv:8080/xmltv.php");
+        assert_eq!(log_safe_url("https://u:p@h.tv/epg.xml.gz"), "https://h.tv/epg.xml.gz");
+        assert_eq!(log_safe_url("http://h.tv"), "http://h.tv");
     }
 }

@@ -410,6 +410,29 @@ function TransitionView({ visible, children, keepMounted = false }: TransitionVi
   );
 }
 
+/** The start screen's sync line; subscribes to the sync store itself (see App). */
+function PlaceholderSyncStatus() {
+  const channelSyncing = useChannelSyncing();
+  const vodSyncing = useVodSyncing();
+  const tmdbMatching = useTmdbMatching();
+  const syncStatusMessage = useSyncStatusMessage();
+  if (!(channelSyncing || vodSyncing || tmdbMatching)) return <div className="placeholder__spacer" />;
+  return (
+    <div className="sync-status">
+      <div className="sync-status__spinner" />
+      <span className="sync-status__text">
+        {syncStatusMessage || (channelSyncing && vodSyncing
+          ? i18n.t('common:syncingChannelsAndVod')
+          : channelSyncing
+            ? i18n.t('common:syncingChannels')
+            : vodSyncing
+              ? i18n.t('common:syncingVod')
+              : i18n.t('common:matchingTmdb'))}
+      </span>
+    </div>
+  );
+}
+
 // ============================================================================
 // App Component
 // ============================================================================
@@ -3407,10 +3430,9 @@ function useTmdbPresencePoster(
   // ==========================================================================
   // Sync State from Store
   // ==========================================================================
-  const channelSyncing = useChannelSyncing();
-  const vodSyncing = useVodSyncing();
-  const tmdbMatching = useTmdbMatching();
-  const syncStatusMessage = useSyncStatusMessage();
+  // The sync flags and status text are read by PlaceholderSyncStatus, not
+  // here: every progress message used to re-render this whole component,
+  // 0.3-0.8 s each on a 2015 Android TV while a sync started.
   const channelSortOrder = useChannelSortOrder();
 
   // Setter functions for auto-sync
@@ -6917,22 +6939,7 @@ function useTmdbPresencePoster(
         {!isAndroid && !currentChannel && !error && !isRestoring && activeView === 'none' && (
           <div className="placeholder">
             <Logo className="placeholder__logo" />
-            {(channelSyncing || vodSyncing || tmdbMatching) ? (
-              <div className="sync-status">
-                <div className="sync-status__spinner" />
-                <span className="sync-status__text">
-                  {syncStatusMessage || (channelSyncing && vodSyncing
-                    ? i18n.t('common:syncingChannelsAndVod')
-                    : channelSyncing
-                      ? i18n.t('common:syncingChannels')
-                      : vodSyncing
-                        ? i18n.t('common:syncingVod')
-                        : i18n.t('common:matchingTmdb'))}
-                </span>
-              </div>
-            ) : (
-              <div className="placeholder__spacer" />
-            )}
+            <PlaceholderSyncStatus />
           </div>
         )}
 

@@ -1344,6 +1344,7 @@ function App() {
 
   // Dynamically start/stop discovery based on setting
   useEffect(() => {
+    if (isAndroid && !castEnabled) return; // nothing was started to stop
     if (castEnabled) {
       invoke('cast_start_discovery').catch((e) => {
         console.error('[Cast] Failed to start discovery:', e);
@@ -2141,6 +2142,10 @@ function useTmdbPresencePoster(
   }, [activeView]);
 
   const previewingInGuide = isAndroid && activeView === 'guide' && !!currentChannel;
+  // See the Category Strip below: Android builds Live TV on its first visit.
+  const liveTvBuiltRef = useRef(!isAndroid);
+  if (activeView === 'guide') liveTvBuiltRef.current = true;
+  const liveTvBuilt = liveTvBuiltRef.current;
   const stopRawRef = useRef(handleStopRaw);
   stopRawRef.current = handleStopRaw;
   useEffect(() => {
@@ -6063,6 +6068,10 @@ function useTmdbPresencePoster(
           );
         }
 
+        // A TV app fills the screen: there is no window to size (the window
+        // API isn't available on Android and each call failed).
+        if (isAndroid) return;
+
         const requestedWidth = settings.startupWidth || 1920;
         const requestedHeight = settings.startupHeight || 1080;
 
@@ -6117,7 +6126,14 @@ function useTmdbPresencePoster(
         console.error('[App] Failed to initialize DVR:', error);
       }
     };
-    initDvr();
+    // Android records nothing (the Rust side skips the scheduler there); what
+    // remains is the TVMaze background sync, which can wait until Home is up.
+    if (!isAndroid) {
+      initDvr();
+      return;
+    }
+    const timer = setTimeout(initDvr, 30_000);
+    return () => clearTimeout(timer);
   }, []);
 
   // ==========================================================================
@@ -7615,6 +7631,11 @@ function useTmdbPresencePoster(
         );
       })()}
 
+      {/* Live TV's category strip and channel panel. On Android they are built
+          the first time Live TV opens, not at start-up: building them behind
+          Home was a one-second freeze before Home on a 2015 TV. Once built they
+          stay, as on Windows, so Live TV keeps its place. */}
+      {liveTvBuilt && (<>
       {/* Category Strip */}
       <CategoryStrip
         selectedCategoryId={categoryId}
@@ -7722,6 +7743,7 @@ function useTmdbPresencePoster(
             : handleToggleTransparentGuide
         }
       />
+      </>)}
 
       {/* Settings Panel - as popup overlay */}
       {showSettingsPopup && (

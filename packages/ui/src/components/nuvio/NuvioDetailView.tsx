@@ -5,7 +5,6 @@ import { useNuvioPluginStore } from '../../stores/nuvioPluginStore';
 import { useNuvioAuthStore } from '../../stores/nuvioAuthStore';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { fetchMeta, fetchStreams } from '../../services/stremio-addon';
-import { executePlugin } from '../../services/nuvio-plugin-runtime';
 import { pushNuvioLibrary, fetchNuvioLibrary, fetchNuvioWatchProgress, pushNuvioWatchProgress, type NuvioLibrarySyncItem } from '../../services/nuvio-api';
 import type { NuvioWatchProgressSyncEntry } from '../../services/nuvio-api';
 import { extractStreamBadges, isLightColor, formatVideoSize } from '../../utils/streamBadges';
@@ -364,6 +363,8 @@ export function NuvioDetailView({
           const parentId = parts[0];
           const epSeason = parts.length >= 3 ? parseInt(parts[1], 10) : null;
           const epEpisode = parts.length >= 3 ? parseInt(parts[2], 10) : null;
+          // Loaded on first use: the plugin runtime brings all of crypto-js.
+          const { executePlugin } = await import('../../services/nuvio-plugin-runtime');
           const results = await executePlugin(
             scraper.code,
             parentId,

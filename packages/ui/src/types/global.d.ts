@@ -13,6 +13,8 @@ declare global {
 
     interface ImportMeta {
         readonly env: ImportMetaEnv;
+        /** Vite: lazy module loaders keyed by path. */
+        glob<T = unknown>(patterns: string | string[]): Record<string, () => Promise<T>>;
     }
 
     interface Window {

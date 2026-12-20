@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Bridge } from '../services/tauri-bridge';
+import { isAndroid } from '../utils/platform';
 
 export interface WindowManagerState {
   handleMinimize: () => void;
@@ -15,6 +16,8 @@ export function useWindowManager(): WindowManagerState {
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   useEffect(() => {
+    // Android has no window to maximize: the window API calls only fail there.
+    if (isAndroid) return;
     const appWindow = getCurrentWindow();
     let disposed = false;
     let updateTimer: ReturnType<typeof setTimeout> | null = null;

@@ -99,16 +99,23 @@ function countryLabel(code: string): string {
   return (code === 'XK' ? 'Kosovo' : displayNames?.of(code)) || code;
 }
 
-/** "COSTA RICA" -> "CR", from English names and the extras, longest first. */
-const COUNTRY_BY_NAME: [string, string][] = (() => {
+/**
+ * "COSTA RICA" -> "CR", from English names and the extras, longest first.
+ * Built on first use: naming ~250 regions through Intl took about 0.2 s of
+ * start-up on a 2015 Android TV.
+ */
+let countryByName: [string, string][] | null = null;
+function countriesByName(): [string, string][] {
+  if (countryByName) return countryByName;
   const names = new Map<string, string>();
   for (const code of ISO_CODES) {
     const name = countryLabel(code).toUpperCase();
     if (name && name !== code) names.set(name, code);
   }
   for (const [name, code] of Object.entries(EXTRA_COUNTRY_NAMES)) names.set(name, code);
-  return [...names.entries()].sort((a, b) => b[0].length - a[0].length);
-})();
+  countryByName = [...names.entries()].sort((a, b) => b[0].length - a[0].length);
+  return countryByName;
+}
 
 export interface Region {
   id: string;
@@ -127,7 +134,7 @@ export function regionFromTag(raw: string): Region | null {
 /** The country a category name begins with after its tag ("|AM| CANADA" -> Canada). */
 function countryFromName(text: string): Region | null {
   const name = text.toUpperCase().trim();
-  for (const [country, code] of COUNTRY_BY_NAME) {
+  for (const [country, code] of countriesByName()) {
     if (name === country || name.startsWith(`${country} `) || name.startsWith(`${country}/`)) {
       return { id: code, label: countryLabel(code) };
     }

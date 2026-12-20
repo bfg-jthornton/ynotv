@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import i18n from '../../i18n';
+import { supportsDiscord } from '../../utils/platform';
 
 export type DiscordConfig = {
   enabled: boolean;
@@ -50,6 +51,7 @@ let lastStartTs: number | null = null;
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 
 async function call(cmd: string, args?: Record<string, unknown>): Promise<void> {
+  if (!supportsDiscord) return; // no Discord on a TV
   try {
     await invoke(cmd, args);
   } catch {

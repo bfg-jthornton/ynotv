@@ -1,31 +1,39 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import en from './locales/en.json';
-import fr from './locales/fr.json';
-import ar from './locales/ar.json';
-import tr from './locales/tr.json';
-import es from './locales/es.json';
-import ptBR from './locales/pt-BR.json';
-import it from './locales/it.json';
-import de from './locales/de.json';
-import pl from './locales/pl.json';
-import sr from './locales/sr.json';
-import hr from './locales/hr.json';
-import bs from './locales/bs.json';
-import sq from './locales/sq.json';
-import ru from './locales/ru.json';
-import el from './locales/el.json';
-import nl from './locales/nl.json';
-import fa from './locales/fa.json';
-import hi from './locales/hi.json';
-import ur from './locales/ur.json';
-import zhCN from './locales/zh-CN.json';
-import zhTW from './locales/zh-TW.json';
-import vi from './locales/vi.json';
-import hu from './locales/hu.json';
-import uk from './locales/uk.json';
 
-/** Locale registry. Locales ship with app code (Vite bundles the JSON imports). */
+// English ships in the main bundle (it is also every language's fallback).
+// The others load on demand: bundling all 24 made start-up evaluate about
+// 8.5 MB of translations, a one-second freeze on a 2015 Android TV.
+const LAZY_LOCALES = import.meta.glob<{ default: Record<string, Record<string, unknown>> }>([
+  './locales/*.json',
+  '!./locales/en.json',
+]);
+const localeLoads = new Map<string, Promise<Record<string, Record<string, unknown>>>>();
+
+function loadLocale(lng: string): Promise<Record<string, Record<string, unknown>>> {
+  let load = localeLoads.get(lng);
+  if (!load) {
+    const loader = LAZY_LOCALES[`./locales/${lng}.json`];
+    load = loader ? loader().then((m) => m.default) : Promise.resolve({});
+    localeLoads.set(lng, load);
+  }
+  return load;
+}
+
+/** i18next backend that reads a language's namespaces from its lazily loaded file. */
+const lazyLocaleBackend = {
+  type: 'backend' as const,
+  init() {},
+  read(lng: string, ns: string, callback: (err: unknown, data?: Record<string, unknown> | boolean) => void) {
+    loadLocale(lng).then(
+      (bundle) => callback(null, bundle[ns] ?? {}),
+      (err) => callback(err, false),
+    );
+  },
+};
+
+/** Locale registry. English is bundled; the others load when chosen (see LAZY_LOCALES). */
 export const SUPPORTED_LOCALES: { code: string; label: string }[] = [
   { code: 'en', label: 'English' },
   { code: 'fr', label: 'Français' },
@@ -84,37 +92,16 @@ function getInitialLanguage(): string {
   return 'en';
 }
 
-i18n.use(initReactI18next).init({
+i18n.use(lazyLocaleBackend).use(initReactI18next).init({
   resources: {
     // `as any`: i18next's Resource type expects flat `{ [key: string]: string }` per namespace,
     // but en.json is nested by namespace (`common`/`settings`/`nav`). The typed shape lives in
     // i18next.d.ts (CustomTypeOptions) which is what t() key-checking uses at compile time.
     // Do not "clean up"; typing it here would fight the runtime structure i18next actually wants.
     en: en as any,
-    fr: fr as any,
-    ar: ar as any,
-    tr: tr as any,
-    es: es as any,
-    'pt-BR': ptBR as any,
-    it: it as any,
-    de: de as any,
-    pl: pl as any,
-    sr: sr as any,
-    hr: hr as any,
-    bs: bs as any,
-    sq: sq as any,
-    ru: ru as any,
-    el: el as any,
-    nl: nl as any,
-    fa: fa as any,
-    hi: hi as any,
-    ur: ur as any,
-    'zh-CN': zhCN as any,
-    'zh-TW': zhTW as any,
-    vi: vi as any,
-    hu: hu as any,
-    uk: uk as any,
   },
+  // English comes from `resources`; other languages from lazyLocaleBackend.
+  partialBundledLanguages: true,
   lng: getInitialLanguage(),
   fallbackLng: 'en',
   defaultNS: 'common',
@@ -130,6 +117,8 @@ i18n.use(initReactI18next).init({
   },
   react: {
     useSuspense: false,
+    // Re-render when a lazily loaded language arrives.
+    bindI18n: 'languageChanged loaded',
   },
 });
 

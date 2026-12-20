@@ -63,6 +63,8 @@ pub async fn sync_xtream_source(
     user_agent: Option<String>,
 ) -> Result<XtreamSyncResult, String> {
     info!("[Xtream Sync] Starting native sync for {}", source_id);
+    let started = std::time::Instant::now();
+    let mut bytes_downloaded: u64 = 0;
 
     let client_builder = Client::builder();
     let ua = match user_agent {
@@ -91,10 +93,16 @@ pub async fn sync_xtream_source(
         msg
     })?;
 
-    let xtream_categories: Vec<XtreamCategory> = cat_res.json().await.map_err(|e| {
+    let cat_body = cat_res.bytes().await.map_err(|e| {
+        error!("[Xtream Sync] Failed to read categories: {}", e);
+        e.to_string()
+    })?;
+    bytes_downloaded += cat_body.len() as u64;
+    let xtream_categories: Vec<XtreamCategory> = serde_json::from_slice(&cat_body).map_err(|e| {
         error!("[Xtream Sync] Failed to parse categories: {}", e);
         e.to_string()
     })?;
+    drop(cat_body);
 
     // Map to BulkCategory
     let mut bulk_categories = Vec::with_capacity(xtream_categories.len());
@@ -130,10 +138,16 @@ pub async fn sync_xtream_source(
         msg
     })?;
 
-    let xtream_streams: Vec<XtreamStream> = stream_res.json().await.map_err(|e| {
+    let stream_body = stream_res.bytes().await.map_err(|e| {
+        error!("[Xtream Sync] Failed to read streams: {}", e);
+        e.to_string()
+    })?;
+    bytes_downloaded += stream_body.len() as u64;
+    let xtream_streams: Vec<XtreamStream> = serde_json::from_slice(&stream_body).map_err(|e| {
         error!("[Xtream Sync] Failed to parse streams: {}", e);
         e.to_string()
     })?;
+    drop(stream_body);
 
     // Map to BulkChannel
     let mut bulk_channels = Vec::with_capacity(xtream_streams.len());
@@ -200,26 +214,52 @@ pub async fn sync_xtream_source(
         });
     }
 
-    let mut parsed_category_ids = Vec::with_capacity(bulk_categories.len());
-    for b in &bulk_categories {
-        parsed_category_ids.push(b.category_id.clone());
-    }
-    let result_cats = db_bulk_ops::bulk_upsert_categories(&state.db, bulk_categories).map_err(|e| e.to_string())?;
+    let fetch_ms = started.elapsed().as_millis() as u64;
+    let write_started = std::time::Instant::now();
+    let (result_cats, result_chans, removal, parsed_channels, parsed_categories) =
+        write_parsed_playlist(&state.db, &source_id, bulk_categories, bulk_channels)?;
+    let write_ms = write_started.elapsed().as_millis() as u64;
 
-    let mut parsed_channel_ids = Vec::with_capacity(bulk_channels.len());
-    for b in &bulk_channels {
-        parsed_channel_ids.push(b.stream_id.clone());
-    }
-    let result_chans = db_bulk_ops::bulk_upsert_channels(&state.db, bulk_channels).map_err(|e| e.to_string())?;
-
-    info!("[Xtream Sync] Competed successfully: {} categories, {} channels", result_cats.inserted + result_cats.updated, result_chans.inserted + result_chans.updated);
+    info!(
+        "[Xtream Sync] Completed for {}: parsed {} categories / {} channels; stored {} channels, {} categories; removed {} stale channels, {} stale categories{}; {} bytes; fetch {} ms, write {} ms",
+        source_id, parsed_categories, parsed_channels, removal.channel_count, removal.category_count,
+        removal.stale_channels, removal.stale_categories,
+        if removal.kept_on_empty { " (provider listed no channels: cached ones kept)" } else { "" },
+        bytes_downloaded, fetch_ms, write_ms
+    );
 
     Ok(XtreamSyncResult {
         categories: result_cats,
         channels: result_chans,
-        parsed_channel_ids,
-        parsed_category_ids,
+        parsed_channels,
+        parsed_categories,
+        removal,
+        bytes_downloaded,
+        fetch_ms,
+        write_ms,
     })
+}
+
+/// Store a freshly parsed playlist and drop what it no longer lists, all in
+/// native code: the renderer gets counts back instead of every parsed id.
+fn write_parsed_playlist(
+    db: &crate::dvr::database::DvrDatabase,
+    source_id: &str,
+    bulk_categories: Vec<BulkCategory>,
+    bulk_channels: Vec<BulkChannel>,
+) -> Result<(BulkResult, BulkResult, db_bulk_ops::StaleRemoval, usize, usize), String> {
+    let keep_categories: HashSet<String> =
+        bulk_categories.iter().map(|b| b.category_id.clone()).collect();
+    let keep_channels: HashSet<String> =
+        bulk_channels.iter().map(|b| b.stream_id.clone()).collect();
+    let parsed_categories = bulk_categories.len();
+    let parsed_channels = bulk_channels.len();
+
+    let result_cats = db_bulk_ops::bulk_upsert_categories(db, bulk_categories).map_err(|e| e.to_string())?;
+    let result_chans = db_bulk_ops::bulk_upsert_channels(db, bulk_channels).map_err(|e| e.to_string())?;
+    let removal = db_bulk_ops::delete_stale_source_rows(db, source_id, &keep_channels, &keep_categories)
+        .map_err(|e| format!("Failed to remove stale channels: {}", e))?;
+    Ok((result_cats, result_chans, removal, parsed_channels, parsed_categories))
 }
 
 // ============================================================================
@@ -594,21 +634,32 @@ mod tests {
     }
 }
 
+/// Result of a native live playlist sync. Stale channels and categories are
+/// removed natively (see `write_parsed_playlist`), so only counts cross IPC,
+/// never the ~20k parsed ids the renderer used to diff itself.
 #[derive(Serialize)]
 pub struct M3uSyncResult {
     pub categories: BulkResult,
     pub channels: BulkResult,
     pub epg_url: Option<String>,
-    pub parsed_channel_ids: Vec<String>,
-    pub parsed_category_ids: Vec<String>,
+    pub parsed_channels: usize,
+    pub parsed_categories: usize,
+    pub removal: db_bulk_ops::StaleRemoval,
+    pub bytes_downloaded: u64,
+    pub fetch_ms: u64,
+    pub write_ms: u64,
 }
 
 #[derive(Serialize)]
 pub struct XtreamSyncResult {
     pub categories: BulkResult,
     pub channels: BulkResult,
-    pub parsed_channel_ids: Vec<String>,
-    pub parsed_category_ids: Vec<String>,
+    pub parsed_channels: usize,
+    pub parsed_categories: usize,
+    pub removal: db_bulk_ops::StaleRemoval,
+    pub bytes_downloaded: u64,
+    pub fetch_ms: u64,
+    pub write_ms: u64,
 }
 
 #[derive(Serialize)]
@@ -804,6 +855,7 @@ pub async fn sync_m3u_source(
     user_agent: Option<String>,
 ) -> Result<M3uSyncResult, String> {
     info!("[M3U Sync] Starting native sync for {}", source_id);
+    let started = std::time::Instant::now();
 
     let client_builder = Client::builder()
         .brotli(true)
@@ -832,6 +884,7 @@ pub async fn sync_m3u_source(
         error!("[M3U Sync] {}", msg);
         msg
     })?;
+    let bytes_downloaded = content.len() as u64;
 
     let mut bulk_channels = Vec::new();
     let mut bulk_categories = Vec::new();
@@ -987,26 +1040,31 @@ pub async fn sync_m3u_source(
         }
     }
 
-    let mut parsed_category_ids = Vec::with_capacity(bulk_categories.len());
-    for b in &bulk_categories {
-        parsed_category_ids.push(b.category_id.clone());
-    }
-    let result_cats = db_bulk_ops::bulk_upsert_categories(&state.db, bulk_categories).map_err(|e| e.to_string())?;
-    
-    let mut parsed_channel_ids = Vec::with_capacity(bulk_channels.len());
-    for b in &bulk_channels {
-        parsed_channel_ids.push(b.stream_id.clone());
-    }
-    let result_chans = db_bulk_ops::bulk_upsert_channels(&state.db, bulk_channels).map_err(|e| e.to_string())?;
+    drop(content);
+    let fetch_ms = started.elapsed().as_millis() as u64;
+    let write_started = std::time::Instant::now();
+    let (result_cats, result_chans, removal, parsed_channels, parsed_categories) =
+        write_parsed_playlist(&state.db, &source_id, bulk_categories, bulk_channels)?;
+    let write_ms = write_started.elapsed().as_millis() as u64;
 
-    info!("[M3U Sync] Competed successfully: {} categories, {} channels", result_cats.inserted + result_cats.updated, result_chans.inserted + result_chans.updated);
+    info!(
+        "[M3U Sync] Completed for {}: parsed {} categories / {} channels; stored {} channels, {} categories; removed {} stale channels, {} stale categories{}; {} bytes; fetch+parse {} ms, write {} ms",
+        source_id, parsed_categories, parsed_channels, removal.channel_count, removal.category_count,
+        removal.stale_channels, removal.stale_categories,
+        if removal.kept_on_empty { " (playlist listed no channels: cached ones kept)" } else { "" },
+        bytes_downloaded, fetch_ms, write_ms
+    );
 
     Ok(M3uSyncResult {
         categories: result_cats,
         channels: result_chans,
         epg_url,
-        parsed_channel_ids,
-        parsed_category_ids,
+        parsed_channels,
+        parsed_categories,
+        removal,
+        bytes_downloaded,
+        fetch_ms,
+        write_ms,
     })
 }
 

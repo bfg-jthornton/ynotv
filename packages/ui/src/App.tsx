@@ -114,7 +114,7 @@ import { CastButton } from './components/CastButton';
 import { TvTopBar, type TvTopBarSection } from './components/TvTopBar';
 import { TvHome } from './components/TvHome';
 import { CastOverlay } from './components/CastOverlay';
-import { syncSource, syncVodForSource, isEpgStale, isVodStale, syncAllStaleGlobalEpgLinks, fetchVodProviderTmdbId } from './db/sync';
+import { syncSource, refreshSourceGuide, planSourceRefresh, type SourceRefreshPlan, syncVodForSource, isVodStale, syncAllStaleGlobalEpgLinks, fetchVodProviderTmdbId } from './db/sync';
 import { bulkOps } from './services/bulk-ops';
 import { Bridge, type AspectRatioMode, applyAspectRatio, rewriteTsToM3u8 } from './services/tauri-bridge';
 import { resolvePlayUrl } from './services/stream-resolver';
@@ -5934,9 +5934,16 @@ function useTmdbPresencePoster(
 
         // ── Channel / EPG sync ──────────────────────────────────────────────
         if (epgActive) {
+          // The guide and the playlist have separate clocks: a due guide is
+          // refreshed from the stored channels, and the playlist itself is only
+          // re-downloaded once a day (or when a sync never completed it).
           const staleSources: any[] = [];
+          const refreshPlans = new Map<string, SourceRefreshPlan>();
           for (const source of enabledSources) {
-            if (await isEpgStale(source.id, epgRefreshHours)) staleSources.push(source);
+            const plan = await planSourceRefresh(source, epgRefreshHours);
+            if (plan.action === 'none') continue;
+            refreshPlans.set(source.id, plan);
+            staleSources.push(source);
           }
 
           if (staleSources.length > 0) {
@@ -5956,7 +5963,11 @@ function useTmdbPresencePoster(
               await Promise.all(
                 batch.map(async (source: any, idx: number) => {
                   const prefix = `[${i + idx + 1}/${total}] ${source.name}`;
-                  const result = await syncSource(source, (msg) => setSyncStatusMessage(`${prefix}: ${msg}`));
+                  const plan = refreshPlans.get(source.id);
+                  const onSyncProgress = (msg: string) => setSyncStatusMessage(`${prefix}: ${msg}`);
+                  const result = plan?.action === 'guide'
+                    ? await refreshSourceGuide(source, onSyncProgress, false, plan.trigger)
+                    : await syncSource(source, onSyncProgress, false, plan?.action === 'playlist' ? plan.trigger : 'playlist-due');
                   if (result.success) {
                     syncedSourceIds.push(source.id);
                   } else {

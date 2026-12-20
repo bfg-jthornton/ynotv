@@ -14,7 +14,21 @@ import type { Source, Channel, Category, Movie, Series } from '@ynotv/core';
 import { useUIStore } from '../stores/uiStore';
 import { useSettingsStore } from '../stores/settingsStore';
 import { bulkOps, type BulkChannel, type BulkCategory } from '../services/bulk-ops';
-import { epgStreaming, getEpgUrlCandidates, type EpgProgressCallback, type EpgParseResult } from '../services/epg-streaming';
+import {
+  decideSourceRefresh,
+  formatSyncSummary,
+  type SourceRefreshPlan,
+  type SyncSummary,
+  type SyncTrigger,
+} from '../utils/sourceRefreshPlan';
+import {
+  epgStreaming,
+  getEpgUrlCandidates,
+  type EpgProgressCallback,
+  type EpgParseResult,
+  type SourceFeedMappings,
+  type SourceMappingStats,
+} from '../services/epg-streaming';
 import { pruneStaleGlobalEpgSourcesFromStoredSources } from '../services/globalEpgSourcePrune';
 import { dbEvents, withSyncGate } from './sqlite-adapter';
 import { matchAllMoviesLazy, matchAllSeriesLazy } from '../services/title-match';
@@ -31,7 +45,6 @@ import {
   GLOBAL_EPG_PIN_PREFIX,
   type ServableFeedIds,
 } from '../utils/epgBackupSanitize';
-import { effectiveMatchName, buildAliasMatchNames } from '../utils/epgMatchName';
 
 import { invoke } from '@tauri-apps/api/core';
 
@@ -93,23 +106,6 @@ function debugLog(message: string, category = 'sync'): void {
   if (window.debug?.logFromRenderer) {
     window.debug.logFromRenderer(logMsg).catch(() => { });
   }
-}
-
-/**
- * Load epg_channel_overrides as a streamId → epg_channel_id map.
- * Used by all EPG sync paths to honour user-applied TVG-ID overrides.
- */
-async function loadEpgChannelOverrideMap(): Promise<Map<string, string>> {
-  const map = new Map<string, string>();
-  try {
-    const overrides = await db.epgChannelOverrides.toArray();
-    for (const o of overrides) {
-      if (o.epg_channel_id) map.set(o.stream_id, o.epg_channel_id);
-    }
-  } catch {
-    // Table may not exist on very old DBs — silently ignore
-  }
-  return map;
 }
 
 /**
@@ -205,55 +201,6 @@ async function loadServableFeedPins(): Promise<{
     unservableFeeds: resolved.unservableFeeds,
     unpinnedStreamIds: resolved.unpinnedStreamIds,
   };
-}
-
-/**
- * stream_id → the name EPG matching must use, for channels that opted into
- * matching on their renamed name (`epg_channel_overrides.match_by_alias`).
- *
- * Loaded from the DB rather than read off the passed channel array: sync passes
- * the *provider's* fresh list for Xtream/Stalker, which carries no alias of its
- * own, so a rename made in the app would otherwise be invisible here.
- * Only channels that are flagged *and* have a usable alias appear — a flagged
- * channel with no alias keeps its provider name (see effectiveMatchName).
- */
-async function loadEpgAliasMatchNames(): Promise<Map<string, string>> {
-  const map = new Map<string, string>();
-  try {
-    const dbInstance = await (db as any).dbPromise;
-    const rows = await dbInstance.select(
-      `SELECT c.stream_id AS stream_id, c.alias AS alias
-       FROM channels c
-       JOIN epg_channel_overrides o ON o.stream_id = c.stream_id
-       WHERE o.match_by_alias IS NOT NULL AND o.match_by_alias != 0
-         AND c.alias IS NOT NULL AND TRIM(c.alias) != ''`
-    ) as { stream_id: string; alias: string }[];
-    return buildAliasMatchNames(rows);
-  } catch {
-    // Columns may be missing on an old DB — silently ignore
-    return map;
-  }
-}
-
-/**
- * Channels a feed must not write: those the user locked to a *different* feed.
- *
- * The source's own EPG is a wipe-and-replace, not a waterfall stage, so without
- * this a provider feed re-writes the very channels the user pinned elsewhere
- * (the id it matches on is shared). The wipe itself is deliberately left alone:
- * it has to empty the channel so the pinned feed's programmes replace the
- * provider's, and an emptied channel is exactly what the gap-fill passes pick up
- * ("needs EPG" means no programme ending in the future).
- *
- * `feedRef` is the source's own id for a provider feed — a channel pinned to
- * that same source is still eligible.
- */
-function filterChannelsForFeed<T extends { stream_id: string }>(
-  channels: T[],
-  pinMap: Map<string, string>,
-  feedRef: string
-): T[] {
-  return channels.filter(ch => (pinMap.get(ch.stream_id) ?? feedRef) === feedRef);
 }
 
 // Helper to detect and fix duplicated URLs (e.g., "urlurl" -> "url")
@@ -643,87 +590,53 @@ async function persistWorkingEpgUrl(source: Source, workingUrl: string, original
   }
 }
 
-// Sync EPG from XMLTV URL(s) for M3U sources using streaming parser
+/**
+ * One line describing how Rust built a source-feed pass's mappings from the
+ * database (no URLs or provider data).
+ */
+function describeMapping(m: SourceMappingStats | undefined): string {
+  if (!m) return 'mapping counts unavailable';
+  return (
+    `${m.mapped}/${m.eligible} eligible channels mapped (${m.with_epg_id} by tvg-id, the rest by name); ` +
+    `${m.pinned_elsewhere} excluded by feed locks` +
+    (m.covered > 0 ? `; ${m.covered} still have a current guide` : '') +
+    `; ${m.channels} channels in the source`
+  );
+}
+
+/**
+ * The mapping request for a source's own feed: Rust reads the source's channels
+ * from the database and applies the overrides, feed pins and match-by-alias
+ * rules itself, so the channel list never crosses IPC. Only the pinned feeds
+ * that no longer exist are resolved here (the renderer owns those lists).
+ */
+async function sourceFeedMappings(scope: 'all' | 'needing', feedRef: string): Promise<SourceFeedMappings> {
+  const { unservableFeeds } = await loadServableFeedPins();
+  return { fromDb: { scope, feedRef, unservableFeeds } };
+}
+
+// Sync EPG from XMLTV URL(s) for M3U sources using streaming parser.
+//
+// Feed pins: a channel locked to another feed is not written by this source's
+// own feed. The wipe leaves its current rows alone as well (see
+// `PIN_AWARE_SOURCE_PROGRAMS_WIPE`; expired ones are pruned), so the channel
+// holds the pinned feed's guide until that feed replaces it. Channels that match
+// on their renamed name use it INSTEAD of the provider name. Both rules are
+// applied by Rust while it builds the mappings from the database.
 async function syncEpgFromUrl(
   source: Source,
   epgUrl: string,
-  channels: Channel[],
   onProgress?: EpgProgressCallback
 ): Promise<number> {
   console.log(`[EPG] Starting M3U EPG sync for source: ${source.name}`);
-  console.log(`[EPG] EPG URL received: ${epgUrl}`);
-  console.log(`[EPG] EPG URL length: ${epgUrl.length}`);
-  console.log(`[EPG] Total channels: ${channels.length}`);
-
-  // DEBUG: Check sample channel stream_ids
-  console.log(`[EPG] DEBUG - Sample channel stream_ids:`, channels.slice(0, 3).map(ch => ({
-    name: ch.name,
-    stream_id: ch.stream_id,
-    epg_channel_id: ch.epg_channel_id
-  })));
-
   debugLog(`Starting M3U EPG sync with streaming parser`, 'epg');
 
   try {
-    // Load user-applied EPG channel ID overrides so they win over the raw channel value
-    const epgOverrideMap = await loadEpgChannelOverrideMap();
-    // Feed pins: a channel locked to another feed must not be written by this
-    // source's own feed. The wipe leaves its current rows alone as well (see
-    // `PIN_AWARE_SOURCE_PROGRAMS_WIPE`; expired ones are pruned), so the channel
-    // holds the pinned feed's guide until that feed replaces it.
-    const { pins: feedPinMap } = await loadServableFeedPins();
-    const eligibleChannels = filterChannelsForFeed(channels, feedPinMap, source.id);
-    if (eligibleChannels.length !== channels.length) {
-      console.log(`[EPG] ${channels.length - eligibleChannels.length} channel(s) skipped by feed locks (pinned to another EPG source)`);
-      debugLog(`${channels.length - eligibleChannels.length} channels pinned to another feed, excluded from this EPG pass`, 'epg');
-    }
-
-    // Channels that match on their renamed name instead of the provider's. When
-    // one applies it REPLACES the provider name, so the raw name stops being a
-    // matching key and a feed channel that happens to match it can no longer
-    // fill this channel.
-    const aliasMatchNames = await loadEpgAliasMatchNames();
-    const matchName = (ch: { stream_id: string; name?: string | null }) =>
-      effectiveMatchName({ name: ch.name, alias: aliasMatchNames.get(ch.stream_id) }, true);
-
-    // Create channel mappings for Rust parser
-    // Include all channels (even without epg_channel_id) for name-based fallback matching
-    const channelMappings = eligibleChannels
-      .filter((ch) => epgOverrideMap.has(ch.stream_id) || ch.epg_channel_id || matchName(ch))
-      .map((ch) => ({
-        epg_channel_id: epgOverrideMap.get(ch.stream_id) || ch.epg_channel_id || matchName(ch),
-        stream_id: ch.stream_id,
-        channel_name: matchName(ch),
-      }));
-
-    console.log(`[EPG] Channels with EPG mapping (tvg-id or name): ${channelMappings.length}/${eligibleChannels.length}`);
-
-    // Log sample mappings for debugging
-    if (channelMappings.length > 0) {
-      console.log(`[EPG] Sample mappings:`, channelMappings.slice(0, 3).map(m =>
-        `${m.epg_channel_id} -> ${m.stream_id}`
-      ).join(', '));
-    }
-
-    debugLog(
-      `${channelMappings.length}/${eligibleChannels.length} channels have EPG mapping (tvg-id or name); ` +
-      `${channels.length - eligibleChannels.length} excluded by feed locks`,
-      'epg'
-    );
-
-    if (channelMappings.length === 0) {
-      console.warn(`[EPG] WARNING: No channels available for EPG matching - EPG sync skipped!`);
-      console.warn(`[EPG] This means your M3U playlist doesn't have tvg-id attributes or channel names.`);
-      debugLog('No channels for EPG matching, skipping EPG sync', 'epg');
-      return 0;
-    }
-
-    // Use streaming EPG parser with candidate fallback
     const result = await epgStreaming.streamParseEpg(
       source.id,
       source.name || source.id,
       epgUrl,
-      channelMappings,
+      await sourceFeedMappings('all', source.id),
       onProgress
         ? (progress) => {
           debugLog(epgStreaming.formatProgress(progress), 'epg');
@@ -735,6 +648,16 @@ async function syncEpgFromUrl(
       true, // clearExisting = true for main EPG
       source.user_agent
     );
+
+    console.log(`[EPG] ${describeMapping(result.mapping)}`);
+    debugLog(describeMapping(result.mapping), 'epg');
+
+    if (result.mapping && result.mapping.mapped === 0) {
+      console.warn(`[EPG] WARNING: No channels available for EPG matching - EPG sync skipped!`);
+      console.warn(`[EPG] This means your M3U playlist doesn't have tvg-id attributes or channel names.`);
+      debugLog('No channels for EPG matching, skipping EPG sync', 'epg');
+      return 0;
+    }
 
     // If a working URL was found, persist it as the default EPG URL for this source
     if (result.working_url) {
@@ -779,68 +702,28 @@ async function syncEpgFromUrl(
   }
 }
 
-// Sync EPG for Xtream source using RUST STREAMING PARSER (high performance)
-async function syncEpgForSource(source: Source, channels: Channel[], epgUrl?: string): Promise<number> {
+// Sync EPG for Xtream source using RUST STREAMING PARSER (high performance).
+// Mappings are built by Rust from the channels already stored for the source
+// (see syncEpgFromUrl for the pin and alias rules).
+async function syncEpgForSource(source: Source, epgUrl?: string): Promise<number> {
   if (!source.username || !source.password) return 0;
 
   console.log(`[EPG] Starting Xtream EPG sync with RUST STREAMING PARSER for source: ${source.name || source.id}`);
-  console.log(`[EPG] Total channels: ${channels.length}`);
-
   debugLog(`Starting EPG sync with Rust streaming parser for source: ${source.name || source.id}`, 'epg');
 
   // Use the provided EPG URL or construct from source.url
   const primaryXmltvUrl = epgUrl || `${source.url}/xmltv.php?username=${encodeURIComponent(source.username)}&password=${encodeURIComponent(source.password)}`;
   const candidateUrls = getEpgUrlCandidates(primaryXmltvUrl, source.url, source.username, source.password);
 
-  console.log(`[EPG] Candidate URLs for ${source.name || source.id}:`, candidateUrls);
-  debugLog(`Streaming XMLTV from candidates: ${candidateUrls[0]} (total ${candidateUrls.length} candidate(s))`, 'epg');
+  debugLog(`Streaming XMLTV (${candidateUrls.length} candidate URL(s))`, 'epg');
 
   try {
-    // Load user-applied EPG channel ID overrides so they win over the raw channel value
-    const epgOverrideMap = await loadEpgChannelOverrideMap();
-
-    // Feed pins: exclude channels locked to another feed (see syncEpgFromUrl).
-    const { pins: feedPinMap } = await loadServableFeedPins();
-    const eligibleChannels = filterChannelsForFeed(channels, feedPinMap, source.id);
-    if (eligibleChannels.length !== channels.length) {
-      console.log(`[EPG] ${channels.length - eligibleChannels.length} channel(s) skipped by feed locks (pinned to another EPG source)`);
-    }
-
-    // Channels matching on their renamed name replace the provider name where
-    // the user opted in (see syncEpgFromUrl).
-    const aliasMatchNames = await loadEpgAliasMatchNames();
-    const matchName = (ch: { stream_id: string; name?: string | null }) =>
-      effectiveMatchName({ name: ch.name, alias: aliasMatchNames.get(ch.stream_id) }, true);
-
-    // Build channel mappings for Rust parser (overrides take precedence)
-    const channelMappings = eligibleChannels
-      .filter(ch => epgOverrideMap.has(ch.stream_id) || ch.epg_channel_id || matchName(ch))
-      .map(ch => ({
-        epg_channel_id: epgOverrideMap.get(ch.stream_id) || ch.epg_channel_id || matchName(ch),
-        stream_id: ch.stream_id,
-        channel_name: matchName(ch),
-      }));
-
-    console.log(`[EPG] Channels with EPG mapping (tvg-id or name): ${channelMappings.length}/${eligibleChannels.length}`);
-    // Report the real counts separately: `channelMappings` includes channels
-    // that only have a *name* for matching, so logging it as "have
-    // epg_channel_id" made it look like every channel carried a tvg-id.
-    const channelsWithTvgId = eligibleChannels.filter(
-      ch => (epgOverrideMap.get(ch.stream_id) || ch.epg_channel_id || '').length > 0
-    ).length;
-    debugLog(
-      `${channelsWithTvgId}/${eligibleChannels.length} channels have a tvg-id; ` +
-      `${channelMappings.length}/${eligibleChannels.length} usable for matching (name fallback included); ` +
-      `${channels.length - eligibleChannels.length} excluded by feed locks`,
-      'epg'
-    );
-
     // Use native Rust streaming parser for maximum performance with automatic fallback retry
     const result = await epgStreaming.streamParseEpg(
       source.id,
       source.name || source.id,
       primaryXmltvUrl,
-      channelMappings,
+      await sourceFeedMappings('all', source.id),
       undefined,
       source.advanced_epg_matching ?? false,
       source.epg_timeshift_hours ?? 0,
@@ -848,6 +731,13 @@ async function syncEpgForSource(source: Source, channels: Channel[], epgUrl?: st
       source.user_agent,
       candidateUrls
     );
+
+    console.log(`[EPG] ${describeMapping(result.mapping)}`);
+    debugLog(describeMapping(result.mapping), 'epg');
+    if (result.mapping && result.mapping.mapped === 0) {
+      debugLog('No channels for EPG matching, skipping EPG sync', 'epg');
+      return 0;
+    }
 
     // If a working URL was found, persist it as the default EPG URL for this source
     if (result.working_url) {
@@ -1361,100 +1251,42 @@ async function getStreamIdsWithUpcomingPrograms(sourceId: string): Promise<Set<s
 
 /**
  * Sync additional EPG URLs in waterfall order.
- * Each additional EPG only fills in channels that have no programs yet.
+ * Each additional EPG only fills in channels whose guide has run out (never
+ * filled, or filled by an earlier sync whose programs have all since ended).
+ *
+ * Feed pins: a channel the user matched to a specific feed may only be filled
+ * by that feed. This waterfall's feed identity is the source itself (its own
+ * primary EPG and these extra URLs). Rust builds each URL's mappings from the
+ * database ("needing" scope), re-reading which channels are still empty, so
+ * the channel list never crosses IPC and a URL with nothing left to fill is
+ * not downloaded.
  */
 async function syncAdditionalEpgUrls(
   source: Source,
-  channels: Channel[],
   onProgress?: (msg: string) => void
 ): Promise<number> {
-  if (!source.additional_epg_urls || source.additional_epg_urls.length === 0) {
-    return 0;
-  }
-  if (channels.length === 0) {
-    return 0;
-  }
-
-  debugLog(`Starting waterfall additional EPG sync for source: ${source.name}`, 'epg');
-
-  // Feed pins: a channel the user matched to a specific feed may only be filled
-  // by that feed. This waterfall's feed identity is the source itself (its own
-  // primary EPG and these extra URLs).
-  const { pins: feedPinMap } = await loadServableFeedPins();
-  const feedRef = source.id;
-  const eligibleForThisFeed = (streamId: string) => (feedPinMap.get(streamId) ?? feedRef) === feedRef;
-
-  // Find channels whose guide has run out (never filled, or filled by an
-  // earlier sync whose programs have all since ended), excluding channels the
-  // user pinned to a different feed.
-  let channelsWithPrograms = await getStreamIdsWithUpcomingPrograms(source.id);
-  let channelsNeedingEpg = channels.filter(ch => !channelsWithPrograms.has(ch.stream_id) && eligibleForThisFeed(ch.stream_id));
-
-  console.log(`[EPG] Additional EPG sync starting: ${channelsNeedingEpg.length} channels out of ${channels.length} need EPG.`);
-  
-  debugLog(
-    `${channelsNeedingEpg.length}/${channels.length} channels need EPG from additional sources`,
-    'epg'
-  );
-
-  if (channelsNeedingEpg.length === 0) {
-    console.log(`[EPG] Additional EPG sync skipped: no channel needs EPG (all have current guide data).`);
-    debugLog('No channel needs EPG, skipping additional EPGs', 'epg');
-    return 0;
-  }
-
-  // Load user-applied EPG channel ID overrides
-  const epgOverrideMap = await loadEpgChannelOverrideMap();
-  let totalInserted = 0;
-
   const additionalUrls = source.additional_epg_urls;
   if (!additionalUrls || additionalUrls.length === 0) {
     return 0;
   }
 
-  // Channels that match on their renamed name (see syncEpgFromUrl — the provider
-  // name is replaced by the alias when the user opted in). Loaded once: it does
-  // not depend on which channels still need EPG.
-  const aliasMatchNames = await loadEpgAliasMatchNames();
-  const matchName = (ch: { stream_id: string; name?: string | null }) =>
-    effectiveMatchName({ name: ch.name, alias: aliasMatchNames.get(ch.stream_id) }, true);
+  debugLog(`Starting waterfall additional EPG sync for source: ${source.name}`, 'epg');
+  let totalInserted = 0;
 
   for (let i = 0; i < additionalUrls.length; i++) {
-    if (channelsNeedingEpg.length === 0) break;
-
     const epgUrl = additionalUrls[i].trim();
     if (!epgUrl) continue;
 
-    debugLog(
-      `Additional EPG ${i + 1}/${additionalUrls.length}: ${epgUrl.substring(0, 80)}...`,
-      'epg'
-    );
+    debugLog(`Additional EPG ${i + 1}/${additionalUrls.length}`, 'epg');
     onProgress?.(`Updating EPG (additional ${i + 1}/${additionalUrls.length})...`);
 
     try {
-      // Build channel mappings for Rust parser
-      // We only pass channels that STILL need EPGs
-      const channelMappings = channelsNeedingEpg
-        .filter((ch) => epgOverrideMap.has(ch.stream_id) || ch.epg_channel_id || matchName(ch))
-        .map((ch) => ({
-          epg_channel_id: epgOverrideMap.get(ch.stream_id) || ch.epg_channel_id || matchName(ch),
-          stream_id: ch.stream_id,
-          channel_name: matchName(ch),
-        }));
-
-      if (channelMappings.length === 0) {
-        debugLog(`No channels with EPG IDs remaining for additional EPG ${i + 1}`, 'epg');
-        continue;
-      }
-
-      console.log(`[EPG] Additional EPG ${i + 1}: Built channel map with ${channelMappings.length} unique mappings`);
-
       // Use streaming EPG parser (with clearExisting = false to preserve waterfall)
       const result = await epgStreaming.streamParseEpg(
         source.id,
         source.name || source.id,
         epgUrl,
-        channelMappings,
+        await sourceFeedMappings('needing', source.id),
         onProgress
           ? (progress) => {
               debugLog(epgStreaming.formatProgress(progress), 'epg');
@@ -1466,6 +1298,15 @@ async function syncAdditionalEpgUrls(
         false, // clearExisting = false
         source.user_agent
       );
+
+      debugLog(`Additional EPG ${i + 1}: ${describeMapping(result.mapping)}`, 'epg');
+      if (result.mapping && result.mapping.mapped === 0) {
+        // Every channel this feed may fill has a current guide (or no key to
+        // match on): the remaining URLs have nothing to add either.
+        console.log(`[EPG] Additional EPG sync stopped: no channel needs EPG (all have current guide data).`);
+        debugLog('No channel needs EPG, skipping the remaining additional EPGs', 'epg');
+        break;
+      }
 
       console.log(`[EPG] Additional EPG ${i + 1}: Matched ${result.matched_programs}/${result.total_programs} programs. Inserted: ${result.inserted_programs}. Duration: ${result.duration_ms}ms (download ${result.download_ms}ms, decompress ${result.decompress_ms}ms, parse ${result.parse_ms}ms, insert ${result.insert_ms}ms, lock-wait ${result.lock_wait_ms ?? 0}ms)`);
 
@@ -1485,8 +1326,7 @@ async function syncAdditionalEpgUrls(
               ...source,
               additional_epg_urls: updatedAdditional,
             });
-            console.log(`[EPG] Persisted working additional EPG URL (${i + 1}): ${result.working_url}`);
-            debugLog(`Persisted working additional EPG URL (${i + 1}): ${result.working_url}`, 'epg');
+            debugLog(`Persisted working additional EPG URL (${i + 1})`, 'epg');
           }
         } catch (saveErr) {
           console.warn('[EPG] Failed to persist working additional EPG URL:', saveErr);
@@ -1499,17 +1339,6 @@ async function syncAdditionalEpgUrls(
       }
 
       totalInserted += result.inserted_programs;
-
-      // After streaming insertion, we need to know which channels ACTUALLY got programs
-      // so we can filter them out of channelsNeedingEpg for the next additional URL.
-      // Easiest way is just to re-query the DB for channelsWithPrograms!
-      channelsWithPrograms = await getStreamIdsWithUpcomingPrograms(source.id);
-      channelsNeedingEpg = channels.filter(ch => !channelsWithPrograms.has(ch.stream_id) && eligibleForThisFeed(ch.stream_id));
-
-      debugLog(
-        `${channelsNeedingEpg.length} channels still need EPG after additional ${i + 1}`,
-        'epg'
-      );
 
       // Notify UI of new programs
       dbEvents.notify('programs', 'add');
@@ -2405,18 +2234,279 @@ export async function enrichM3uWithXtreamCatchup(
   }
 }
 
-export async function syncSource(source: Source, onProgress?: (msg: string) => void, staggerAlignment = false): Promise<SyncResult> {
+export type { SourceRefreshPlan, SyncTrigger } from '../utils/sourceRefreshPlan';
+
+/** What the native playlist sync commands return (counts only, no ids). */
+interface NativePlaylistSyncResult {
+  epg_url?: string | null;
+  parsed_channels: number;
+  parsed_categories: number;
+  removal: {
+    stale_channels: number;
+    stale_categories: number;
+    /** Channels and categories the source holds after the sync. */
+    channel_count: number;
+    category_count: number;
+    /** The provider listed no channels; the cached ones were kept. */
+    kept_on_empty: boolean;
+  };
+  bytes_downloaded: number;
+  fetch_ms: number;
+  write_ms: number;
+}
+
+/** Tell live queries about rows the native sync removed on its own. */
+function applyNativeRemovalEvents(result: NativePlaylistSyncResult): void {
+  const { removal } = result;
+  if (removal.stale_channels > 0) dbEvents.notify('channels', 'delete');
+  if (removal.stale_categories > 0) dbEvents.notify('categories', 'delete');
+  debugLog(
+    `Native sync: ${result.parsed_channels} channels / ${result.parsed_categories} categories parsed; ` +
+    `${removal.stale_channels} stale channels and ${removal.stale_categories} stale categories removed; ` +
+    `fetch ${result.fetch_ms}ms, write ${result.write_ms}ms`,
+    'sync'
+  );
+  if (removal.kept_on_empty) {
+    console.warn('[Sync] Provider returned no channels; keeping the cached channels');
+    debugLog('Provider returned no channels; cached channels kept', 'sync');
+  }
+}
+
+function logSyncSummary(summary: SyncSummary): void {
+  const line = formatSyncSummary(summary);
+  console.log(line);
+  debugLog(line, 'sync');
+}
+
+/**
+ * The guide step(s) of a source sync: its own feed (Xtream endpoint, Stalker
+ * portal, or the playlist's XMLTV URL), a manual EPG URL override, then the
+ * extra-URL waterfall. Shared by the full sync and the guide-only refresh.
+ *
+ * Only Stalker needs the channel rows in JS (its feed is keyed by portal ids);
+ * `stalkerChannels` is called for that case only. Every other pass has Rust
+ * build its mappings from the channels already stored in SQLite.
+ */
+async function runSourceEpgSteps(
+  source: Source,
+  epgUrl: string | undefined,
+  stalkerChannels: () => Promise<Channel[]>,
+  onProgress: ((msg: string) => void) | undefined,
+  timerLabel: (label: string) => string
+): Promise<number> {
+  let programCount = 0;
+  const shouldLoadEpg = !source.vod_only && (source.auto_load_epg ?? (source.type === 'xtream'));
+
+  console.log(`[EPG] EPG sync decision for ${source.name}: vod_only=${source.vod_only}, auto_load_epg=${source.auto_load_epg}, shouldLoadEpg=${shouldLoadEpg}, has_epg_url=${Boolean(epgUrl)}, has_manual_override=${Boolean(source.epg_url)}`);
+
+  if (shouldLoadEpg && source.type === 'xtream' && source.username && source.password) {
+    // Xtream: use built-in EPG endpoint (or override if provided)
+    debugLog('Syncing EPG for Xtream source...', 'epg');
+    onProgress?.(i18n.t('common:updatingEpgShort'));
+    console.time(timerLabel('sync-epg-insert'));
+    // Pass the correctly constructed EPG URL (with server info from connection test)
+    programCount = await syncEpgForSource(source, epgUrl);
+    console.timeEnd(timerLabel('sync-epg-insert'));
+    debugLog(`EPG sync complete: ${programCount} programs`, 'epg');
+  } else if (shouldLoadEpg && source.type === 'stalker' && source.mac) {
+    // Stalker: use get_epg_info endpoint
+    debugLog('Syncing EPG for Stalker source...', 'epg');
+    onProgress?.(i18n.t('common:updatingEpgShort'));
+    console.time(timerLabel('sync-epg-insert'));
+    programCount = await syncEpgForStalker(source, await stalkerChannels());
+    console.timeEnd(timerLabel('sync-epg-insert'));
+    debugLog(`Stalker EPG sync complete: ${programCount} programs`, 'epg');
+  } else if (shouldLoadEpg && epgUrl) {
+    // M3U with EPG URL: fetch XMLTV from the EPG URL
+    debugLog('Syncing EPG for M3U source...', 'epg');
+    onProgress?.(i18n.t('common:updatingEpgShort'));
+    console.time(timerLabel('sync-epg-insert'));
+    programCount = await syncEpgFromUrl(source, epgUrl);
+    console.timeEnd(timerLabel('sync-epg-insert'));
+    debugLog(`M3U EPG sync complete: ${programCount} programs`, 'epg');
+  }
+
+  // If user provided a manual EPG URL override, use that (skip for VOD-only sources)
+  const fixedEpgUrl = fixDuplicatedUrl(source.epg_url);
+  if (fixedEpgUrl && !shouldLoadEpg && !source.vod_only) {
+    debugLog('Syncing EPG from manual URL override...', 'epg');
+    onProgress?.(i18n.t('common:updatingEpgManualUrl'));
+    console.time(timerLabel('sync-epg-manual'));
+    programCount = await syncEpgFromUrl(source, fixedEpgUrl);
+    console.timeEnd(timerLabel('sync-epg-manual'));
+    debugLog(`Manual EPG sync complete: ${programCount} programs`, 'epg');
+  }
+
+  // Waterfall: fill in gaps with additional EPG URLs (skip for VOD-only sources)
+  if (!source.vod_only && source.additional_epg_urls && source.additional_epg_urls.length > 0) {
+    debugLog('Syncing additional EPG URLs (waterfall)...', 'epg');
+    onProgress?.(i18n.t('common:updatingEpgAdditional'));
+    console.time(timerLabel('sync-epg-additional'));
+    const additionalCount = await syncAdditionalEpgUrls(source, onProgress);
+    console.timeEnd(timerLabel('sync-epg-additional'));
+    programCount += additionalCount;
+    debugLog(`Additional EPG waterfall complete: ${additionalCount} programs`, 'epg');
+  }
+
+  return programCount;
+}
+
+/**
+ * What the automatic refresh should do for this source now: nothing, the
+ * guide only, or the whole playlist (see utils/sourceRefreshPlan for the rules
+ * and the stamps). `epgRefreshHours` is the app-wide guide interval; the
+ * source's own `custom_refresh_interval` wins, as it always has.
+ */
+export async function planSourceRefresh(
+  source: Source,
+  epgRefreshHours: number = DEFAULT_EPG_STALE_HOURS
+): Promise<SourceRefreshPlan> {
+  const custom = (source as any).custom_refresh_interval;
+  const guideHours = custom !== undefined && custom !== null ? Number(custom) : epgRefreshHours;
+  const meta = await db.sourcesMeta.get(source.id);
+  return decideSourceRefresh(meta, guideHours);
+}
+
+/**
+ * Refresh only the guide of a source, from the channels already stored: no
+ * playlist download, no channel rewrite. Used by the automatic refresh when
+ * the guide is due but the playlist is not (or when a previous run stored the
+ * playlist and was cut off before its guide finished).
+ */
+export async function refreshSourceGuide(
+  source: Source,
+  onProgress?: (msg: string) => void,
+  staggerAlignment = false,
+  trigger: SyncTrigger = 'guide-due'
+): Promise<SyncResult> {
+  return withSyncGate(() => refreshSourceGuideInternal(source, onProgress, staggerAlignment, trigger));
+}
+
+async function refreshSourceGuideInternal(
+  source: Source,
+  onProgress: ((msg: string) => void) | undefined,
+  staggerAlignment: boolean,
+  trigger: SyncTrigger
+): Promise<SyncResult> {
+  source = await resolveSourceUserAgent(source);
+  const startTime = performance.now();
+  const timerLabel = (label: string) => `${label} (guide): ${source.name}`;
+  debugLog(`Starting guide-only refresh for source: ${source.name} (${source.type})`, 'sync');
+
+  try {
+    const meta = await db.sourcesMeta.get(source.id);
+    const epgUrl = meta?.epg_url || undefined;
+    const programCount = await runSourceEpgSteps(
+      source,
+      epgUrl,
+      async () => (await db.channels.where('source_id').equals(source.id).toArray()) as Channel[],
+      onProgress,
+      timerLabel
+    );
+
+    if (isSourceDeleted(source.id)) {
+      return { success: false, channelCount: 0, categoryCount: 0, programCount: 0, error: 'Source deleted' };
+    }
+
+    try {
+      const guideDoneAt = new Date().toISOString();
+      await bulkOps.updateSourceMeta({
+        source_id: source.id,
+        last_synced: guideDoneAt,
+        epg_last_synced: guideDoneAt,
+      });
+      dbEvents.notify('sourcesMeta', 'update');
+    } catch (metaErr) {
+      debugLog(`Failed to stamp the guide refresh for ${source.id}: ${metaErr}`, 'sync');
+    }
+
+    if (staggerAlignment) {
+      queueAlignment(source.id);
+    } else {
+      await alignOverriddenChannelPrograms(source.id);
+    }
+
+    try {
+      await db.checkpoint('TRUNCATE');
+    } catch (err) {
+      console.error(`[Sync] TRUNCATE checkpoint failed for ${source.name}:`, err);
+    }
+
+    const totalMs = performance.now() - startTime;
+    logSyncSummary({
+      sourceId: source.id,
+      kind: 'guide',
+      trigger,
+      ok: true,
+      channels: meta?.channel_count,
+      categories: meta?.category_count,
+      programs: programCount,
+      epgMs: totalMs,
+      totalMs,
+    });
+
+    return {
+      success: true,
+      channelCount: meta?.channel_count ?? 0,
+      categoryCount: meta?.category_count ?? 0,
+      programCount,
+      epgUrl,
+    };
+  } catch (error) {
+    const errorMsg = error instanceof Error ? error.message : String(error);
+    debugLog(`Guide refresh FAILED for ${source.name}: ${errorMsg}`, 'sync');
+    if (!isSourceDeleted(source.id)) {
+      try {
+        // A failure stamps last_synced alone, so the next cycle backs off for
+        // one guide interval (see decideSourceRefresh). Counts are left as
+        // they are: the channels were not touched.
+        await bulkOps.updateSourceMeta({
+          source_id: source.id,
+          last_synced: new Date().toISOString(),
+          error: errorMsg,
+        });
+      } catch (dbError) {
+        debugLog(`Failed to write error to sourcesMeta: ${dbError}`, 'sync');
+      }
+    }
+    logSyncSummary({
+      sourceId: source.id,
+      kind: 'guide',
+      trigger,
+      ok: false,
+      totalMs: performance.now() - startTime,
+    });
+    return { success: false, channelCount: 0, categoryCount: 0, programCount: 0, error: errorMsg };
+  }
+}
+
+/**
+ * Full sync of one source: the playlist (channels and categories), then its
+ * guide. `trigger` only feeds the one-line sync summary in the log; manual
+ * "Sync" buttons leave it at 'manual'.
+ */
+export async function syncSource(
+  source: Source,
+  onProgress?: (msg: string) => void,
+  staggerAlignment = false,
+  trigger: SyncTrigger = 'manual'
+): Promise<SyncResult> {
   // Gate live-query notifications for the duration of the sync: bulk channel +
   // EPG writes happen throughout, and we don't want every batch write to
   // re-run the channel/program queries mid-sync. One coalesced refresh fires
   // when the gate closes.
-  return withSyncGate(() => syncSourceInternal(source, onProgress, staggerAlignment));
+  return withSyncGate(() => syncSourceInternal(source, onProgress, staggerAlignment, trigger));
 }
 
-async function syncSourceInternal(source: Source, onProgress?: (msg: string) => void, staggerAlignment = false): Promise<SyncResult> {
+async function syncSourceInternal(
+  source: Source,
+  onProgress: ((msg: string) => void) | undefined,
+  staggerAlignment: boolean,
+  trigger: SyncTrigger
+): Promise<SyncResult> {
   source = await resolveSourceUserAgent(source);
   // Try primary URL first
-  const result = await _doSyncSourceImpl(source, onProgress, staggerAlignment);
+  const result = await _doSyncSourceImpl(source, onProgress, staggerAlignment, trigger);
   if (result.success) return result;
 
   // A playlist imported from a file has no URL to fall back to: a failure means
@@ -2434,7 +2524,7 @@ async function syncSourceInternal(source: Source, onProgress?: (msg: string) => 
       onProgress?.(i18n.t('common:primaryUrlFailedTryingBackup', { url: trimmedUrl }));
 
       const backupSource: Source = { ...source, url: trimmedUrl };
-      const backupResult = await _doSyncSourceImpl(backupSource, onProgress, staggerAlignment);
+      const backupResult = await _doSyncSourceImpl(backupSource, onProgress, staggerAlignment, trigger);
 
       if (backupResult.success) {
         // Swap: working backup becomes primary, old primary moves to backup list
@@ -2464,7 +2554,12 @@ async function syncSourceInternal(source: Source, onProgress?: (msg: string) => 
 }
 
 // Internal sync implementation
-async function _doSyncSourceImpl(source: Source, onProgress?: (msg: string) => void, staggerAlignment = false): Promise<SyncResult> {
+async function _doSyncSourceImpl(
+  source: Source,
+  onProgress?: (msg: string) => void,
+  staggerAlignment = false,
+  trigger: SyncTrigger = 'manual'
+): Promise<SyncResult> {
   debugLog(`Starting sync for source: ${source.name} (${source.type})`, 'sync');
   onProgress?.(`Starting sync for ${source.name}...`);
   const startTime = performance.now();
@@ -2475,27 +2570,10 @@ async function _doSyncSourceImpl(source: Source, onProgress?: (msg: string) => v
   const timerLabel = (label: string) => `${label}: ${source.name}`;
   console.time(timerLabel('sync-total'));
   try {
-    // Wait, we need to fetch settings BEFORE clearing data
-
-
-    // 1. Fetch existing data for incremental sync
-    debugLog(`Fetching existing data for incremental sync: ${source.id}`, 'sync');
-    onProgress?.(i18n.t('common:checkingExistingData'));
-
-    // Get existing categories to preserve settings
-    const existingCategories = await db.categories.where('source_id').equals(source.id).toArray();
-    const categorySettingsMap = new Map(existingCategories.map(c => [
-      c.category_id,
-      { enabled: c.enabled, display_order: c.display_order, filter_words: c.filter_words }
-    ]));
-    const existingCategoryIds = new Set(existingCategories.map(c => c.category_id));
-
-    // Get existing channels with their settings (favorites, etc.)
-    const existingChannels = await db.channels.where('source_id').equals(source.id).toArray();
-    const existingChannelMap = new Map(existingChannels.map(c => [c.stream_id, c]));
-    const favoriteChannelsSet = new Set(
-      existingChannels.filter(c => c.is_favorite).map(c => c.stream_id)
-    );
+    // Timings and counts for the one-line sync summary (no URLs or provider data).
+    let playlistBytes = 0;
+    let staleChannelCount = 0;
+    let staleCategoryCount = 0;
 
     let channels: Channel[] = [];
     let categories: Category[] = [];
@@ -2519,40 +2597,31 @@ async function _doSyncSourceImpl(source: Source, onProgress?: (msg: string) => v
     if ((window as any).__TAURI__ && !source.vod_only && !isLocalPlaylist && !isLegacyLocal) {
       try {
         if (source.type === 'm3u') {
-          debugLog(`Native Rust Sync for M3U: ${source.url}`, 'sync');
+          debugLog('Native Rust Sync for M3U', 'sync');
           onProgress?.(i18n.t('common:syncingNativeEngine'));
-          const result = await invoke<any>('sync_m3u_source', {
+          // Stores the playlist and removes the channels/categories it no longer
+          // lists in SQLite; only counts come back.
+          const result = await invoke<NativePlaylistSyncResult>('sync_m3u_source', {
             sourceId: source.id,
             url: source.url,
             userAgent: source.user_agent || null
           });
-
-          // Process fast deletions natively
-          onProgress?.(i18n.t('common:cleaningStaleChannels'));
-          const existingChannels = await db.channels.where('source_id').equals(source.id).toArray();
-          const existingChannelIds = existingChannels.map(c => c.stream_id);
-          const newChannelIdSet = new Set(result.parsed_channel_ids || []);
-          const staleChannelIds = (existingChannelIds as string[]).filter(id => !newChannelIdSet.has(id));
-          if (staleChannelIds.length > 0) {
-            await bulkOps.deleteChannels(staleChannelIds);
-            channels = existingChannels.filter(c => newChannelIdSet.has(c.stream_id)) as Channel[];
-          } else {
-            channels = existingChannels as Channel[];
-          }
-
-          const existingCategories = await db.categories.where('source_id').equals(source.id).toArray();
-          const existingCategoryIds = existingCategories.map(c => c.category_id);
-          const newCategoryIdSet = new Set(result.parsed_category_ids || []);
-          const staleCategoryIds = (existingCategoryIds as string[]).filter(id => !newCategoryIdSet.has(id));
-          if (staleCategoryIds.length > 0) await bulkOps.deleteCategories(staleCategoryIds);
+          applyNativeRemovalEvents(result);
 
           epgUrl = result.epg_url || undefined;
-          nativeChannelsCount = result.parsed_channel_ids?.length || 0;
-          nativeCategoriesCount = result.parsed_category_ids?.length || 0;
+          nativeChannelsCount = result.removal.channel_count;
+          nativeCategoriesCount = result.removal.category_count;
+          playlistBytes = result.bytes_downloaded;
+          staleChannelCount = result.removal.stale_channels;
+          staleCategoryCount = result.removal.stale_categories;
           nativeSyncComplete = true;
 
-          // Enrich with Xtream catchup data if configured
+          // Enrich with Xtream catchup data if configured. This is the one native
+          // path that needs the channel rows in JS (the matching runs here).
           const xtreamCatchup = (source as any).xtream_catchup;
+          if (xtreamCatchup) {
+            channels = await db.channels.where('source_id').equals(source.id).toArray() as Channel[];
+          }
           if (xtreamCatchup && channels.length > 0) {
             // Extract xtream_stream_id from URLs (Rust native sync doesn't do this)
             const { extractXtreamStreamId } = await import('@ynotv/local-adapter');
@@ -2600,37 +2669,24 @@ async function _doSyncSourceImpl(source: Source, onProgress?: (msg: string) => v
             epgUrl = `${url}${portSuffix}/xmltv.php?username=${source.username}&password=${source.password}`;
           }
 
-          debugLog(`Native Rust Sync for Xtream: ${source.url}`, 'sync');
+          debugLog('Native Rust Sync for Xtream', 'sync');
           onProgress?.(i18n.t('common:syncingNativeEngine'));
-          const result = await invoke<any>('sync_xtream_source', {
+          // Stores the playlist and removes the channels/categories it no longer
+          // lists in SQLite; only counts come back.
+          const result = await invoke<NativePlaylistSyncResult>('sync_xtream_source', {
             sourceId: source.id,
             baseUrl: source.url,
             username: source.username,
             password: source.password,
             userAgent: source.user_agent || null
           });
+          applyNativeRemovalEvents(result);
 
-          // Process fast deletions
-          onProgress?.(i18n.t('common:cleaningStaleChannels'));
-          const existingChannels = await db.channels.where('source_id').equals(source.id).toArray();
-          const existingChannelIds = existingChannels.map(c => c.stream_id);
-          const newChannelIdSet = new Set(result.parsed_channel_ids || []);
-          const staleChannelIds = (existingChannelIds as string[]).filter(id => !newChannelIdSet.has(id));
-          if (staleChannelIds.length > 0) {
-            await bulkOps.deleteChannels(staleChannelIds);
-            channels = existingChannels.filter(c => newChannelIdSet.has(c.stream_id)) as Channel[];
-          } else {
-            channels = existingChannels as Channel[];
-          }
-
-          const existingCategories = await db.categories.where('source_id').equals(source.id).toArray();
-          const existingCategoryIds = existingCategories.map(c => c.category_id);
-          const newCategoryIdSet = new Set(result.parsed_category_ids || []);
-          const staleCategoryIds = (existingCategoryIds as string[]).filter(id => !newCategoryIdSet.has(id));
-          if (staleCategoryIds.length > 0) await bulkOps.deleteCategories(staleCategoryIds);
-
-          nativeChannelsCount = result.parsed_channel_ids?.length || 0;
-          nativeCategoriesCount = result.parsed_category_ids?.length || 0;
+          nativeChannelsCount = result.removal.channel_count;
+          nativeCategoriesCount = result.removal.category_count;
+          playlistBytes = result.bytes_downloaded;
+          staleChannelCount = result.removal.stale_channels;
+          staleCategoryCount = result.removal.stale_categories;
           nativeSyncComplete = true;
         }
       } catch (err: any) {
@@ -2642,6 +2698,26 @@ async function _doSyncSourceImpl(source: Source, onProgress?: (msg: string) => v
     }
 
     if (!nativeSyncComplete) {
+    // Fetch existing data for the incremental diff. Only these paths (legacy JS
+    // parser, Stalker, local playlists) diff in JS; the native sync stores and
+    // prunes in SQLite, so a large playlist is never read back into the WebView.
+    debugLog(`Fetching existing data for incremental sync: ${source.id}`, 'sync');
+    onProgress?.(i18n.t('common:checkingExistingData'));
+
+    // Get existing categories to preserve settings
+    const existingCategories = await db.categories.where('source_id').equals(source.id).toArray();
+    const categorySettingsMap = new Map(existingCategories.map(c => [
+      c.category_id,
+      { enabled: c.enabled, display_order: c.display_order, filter_words: c.filter_words }
+    ]));
+
+    // Get existing channels with their settings (favorites, etc.)
+    const existingChannels = await db.channels.where('source_id').equals(source.id).toArray();
+    const existingChannelMap = new Map(existingChannels.map(c => [c.stream_id, c]));
+    const favoriteChannelsSet = new Set(
+      existingChannels.filter(c => c.is_favorite).map(c => c.stream_id)
+    );
+
     if (source.type === 'm3u') {
       // Check if this is a local imported file (not a remote URL)
       if (isLocalPlaylist || isLegacyLocal) {
@@ -3056,7 +3132,10 @@ async function _doSyncSourceImpl(source: Source, onProgress?: (msg: string) => v
     }
 
     await Promise.all(promises);
+    staleChannelCount = channelsToDelete.length;
+    staleCategoryCount = categoriesToDelete.length;
     } // END OF !nativeSyncComplete BLOCK
+    const playlistMs = performance.now() - startTime;
 
     // Store sync metadata (without last_synced — that gets written after EPG sync completes)
     // This ensures that if EPG sync fails, the source is not marked as fresh and will
@@ -3115,6 +3194,10 @@ async function _doSyncSourceImpl(source: Source, onProgress?: (msg: string) => v
         max_connections: meta.max_connections,
         error: meta.error,
         epg_timeshift_hours: source.epg_timeshift_hours ?? 0,
+        // The playlist part is done: an interrupted guide step now only redoes
+        // the guide (see planSourceRefresh). A local playlist that could not be
+        // read keeps its old stamp so the file is looked for again.
+        playlist_last_synced: localPlaylistNeedsRetry ? undefined : new Date().toISOString(),
       });
     } catch (metaErr) {
       debugLog(`Failed to persist channel counts for ${meta.source_id}: ${metaErr}`, 'sync');
@@ -3135,67 +3218,13 @@ async function _doSyncSourceImpl(source: Source, onProgress?: (msg: string) => v
       console.error('[Sync] Failed to restore user customizations:', err);
     }
 
-    // Fetch EPG if enabled (skip for VOD-only sources)
-    let programCount = 0;
-    const shouldLoadEpg = !source.vod_only && (source.auto_load_epg ?? (source.type === 'xtream'));
+    // Fetch EPG if enabled (skip for VOD-only sources). The source's channels
+    // are in SQLite by now, so the guide passes build their mappings there.
+    const epgStarted = performance.now();
+    const programCount = await runSourceEpgSteps(source, epgUrl, async () => channels, onProgress, timerLabel);
+    const epgMs = performance.now() - epgStarted;
 
-    console.log(`[EPG] EPG sync decision for ${source.name}: vod_only=${source.vod_only}, auto_load_epg=${source.auto_load_epg}, shouldLoadEpg=${shouldLoadEpg}`);
-    console.log(`[EPG] Debug - epgUrl (from sourceMeta/M3U): ${epgUrl || 'undefined'}`);
-    console.log(`[EPG] Debug - source.epg_url (manual override, raw): ${source.epg_url || 'undefined'}`);
-    console.log(`[EPG] Debug - source.epg_url (manual override, fixed): ${fixDuplicatedUrl(source.epg_url) || 'undefined'}`);
-
-    if (shouldLoadEpg && source.type === 'xtream' && source.username && source.password) {
-      // Xtream: use built-in EPG endpoint (or override if provided)
-      console.log(`[EPG] Starting Xtream EPG sync...`);
-      debugLog('Syncing EPG for Xtream source...', 'epg');
-      onProgress?.(i18n.t('common:updatingEpgShort'));
-      console.time(timerLabel('sync-epg-insert'));
-      // Pass the correctly constructed EPG URL (with server info from connection test)
-      programCount = await syncEpgForSource(source, channels, epgUrl);
-      console.timeEnd(timerLabel('sync-epg-insert'));
-      debugLog(`EPG sync complete: ${programCount} programs`, 'epg');
-    } else if (shouldLoadEpg && source.type === 'stalker' && source.mac) {
-      // Stalker: use get_epg_info endpoint
-      debugLog('Syncing EPG for Stalker source...', 'epg');
-      onProgress?.(i18n.t('common:updatingEpgShort'));
-      console.time(timerLabel('sync-epg-insert'));
-      programCount = await syncEpgForStalker(source, channels);
-      console.timeEnd(timerLabel('sync-epg-insert'));
-      debugLog(`Stalker EPG sync complete: ${programCount} programs`, 'epg');
-    } else if (shouldLoadEpg && epgUrl) {
-      // M3U with EPG URL: fetch XMLTV from the EPG URL
-      debugLog('Syncing EPG for M3U source...', 'epg');
-      onProgress?.(i18n.t('common:updatingEpgShort'));
-      console.time(timerLabel('sync-epg-insert'));
-      programCount = await syncEpgFromUrl(source, epgUrl, channels);
-      console.timeEnd(timerLabel('sync-epg-insert'));
-      debugLog(`M3U EPG sync complete: ${programCount} programs`, 'epg');
-    }
-
-    // If user provided a manual EPG URL override, use that (skip for VOD-only sources)
-    const fixedEpgUrl = fixDuplicatedUrl(source.epg_url);
-    if (fixedEpgUrl && !shouldLoadEpg && !source.vod_only) {
-      debugLog('Syncing EPG from manual URL override...', 'epg');
-      console.log(`[EPG] Debug - About to call syncEpgFromUrl with manual URL: ${fixedEpgUrl}`);
-      onProgress?.(i18n.t('common:updatingEpgManualUrl'));
-      console.time(timerLabel('sync-epg-manual'));
-      programCount = await syncEpgFromUrl(source, fixedEpgUrl, channels);
-      console.timeEnd(timerLabel('sync-epg-manual'));
-      debugLog(`Manual EPG sync complete: ${programCount} programs`, 'epg');
-    }
-
-    // Waterfall: fill in gaps with additional EPG URLs (skip for VOD-only sources)
-    if (!source.vod_only && source.additional_epg_urls && source.additional_epg_urls.length > 0) {
-      debugLog('Syncing additional EPG URLs (waterfall)...', 'epg');
-      onProgress?.(i18n.t('common:updatingEpgAdditional'));
-      console.time(timerLabel('sync-epg-additional'));
-      const additionalCount = await syncAdditionalEpgUrls(source, channels, onProgress);
-      console.timeEnd(timerLabel('sync-epg-additional'));
-      programCount += additionalCount;
-      debugLog(`Additional EPG waterfall complete: ${additionalCount} programs`, 'epg');
-    }
-
-    debugLog(`Sync complete for ${source.name}: ${channels.length} channels, ${categories.length} categories, ${programCount} programs`, 'sync');
+    debugLog(`Sync complete for ${source.name}: ${finalChannelCount} channels, ${finalCategoryCount} categories, ${programCount} programs`, 'sync');
     console.timeEnd(timerLabel('sync-total'));
     debugLog(`Total sync time: ${((performance.now() - startTime) / 1000).toFixed(2)}s`, 'sync');
 
@@ -3205,21 +3234,27 @@ async function _doSyncSourceImpl(source: Source, onProgress?: (msg: string) => v
     // Non-fatal: the EPG data is already stored — a bookkeeping failure here must not flip
     // a fully-synced source to FAILED (it previously did, via lock contention).
     try {
+      const guideDoneAt = new Date().toISOString();
       if (localPlaylistNeedsRetry) {
         // The playlist itself wasn't read this time, so the source isn't fresh:
-        // leaving last_synced alone makes the next auto-sync cycle try again
-        // (which is how a returned or re-linked file is picked up).
+        // leaving last_synced (and the playlist stamp) alone makes the next
+        // auto-sync cycle try again (which is how a returned or re-linked file
+        // is picked up). The guide did run, so its own stamp moves.
+        await bulkOps.updateSourceMeta({ source_id: source.id, epg_last_synced: guideDoneAt });
         debugLog(
           `Source ${source.id} left stale: its local playlist file could not be read`,
           'sync'
         );
       } else {
+        // One timestamp for both: `last_synced` equal to the guide stamp means
+        // "this run finished"; a later `last_synced` alone marks a failure.
         await bulkOps.updateSourceMeta({
           source_id: source.id,
-          last_synced: new Date().toISOString(),
+          last_synced: guideDoneAt,
+          epg_last_synced: guideDoneAt,
         });
-        dbEvents.notify('sourcesMeta', 'update');
       }
+      dbEvents.notify('sourcesMeta', 'update');
     } catch (metaErr) {
       debugLog(`Failed to mark source ${source.id} as synced: ${metaErr}`, 'sync');
     }
@@ -3244,10 +3279,26 @@ async function _doSyncSourceImpl(source: Source, onProgress?: (msg: string) => v
       console.error(`[Sync] TRUNCATE checkpoint failed for ${source.name}:`, err);
     }
 
+    logSyncSummary({
+      sourceId: source.id,
+      kind: 'full',
+      trigger,
+      ok: true,
+      channels: finalChannelCount,
+      categories: finalCategoryCount,
+      staleChannels: staleChannelCount,
+      staleCategories: staleCategoryCount,
+      playlistBytes,
+      programs: programCount,
+      playlistMs,
+      epgMs,
+      totalMs: performance.now() - startTime,
+    });
+
     return {
       success: true,
-      channelCount: channels.length,
-      categoryCount: categories.length,
+      channelCount: finalChannelCount,
+      categoryCount: finalCategoryCount,
       programCount,
       epgUrl,
     };
@@ -3274,6 +3325,14 @@ async function _doSyncSourceImpl(source: Source, onProgress?: (msg: string) => v
     } else {
       debugLog(`Source ${source.id} was deleted during sync, skipping error write`, 'sync');
     }
+
+    logSyncSummary({
+      sourceId: source.id,
+      kind: 'full',
+      trigger,
+      ok: false,
+      totalMs: performance.now() - startTime,
+    });
 
     return {
       success: false,

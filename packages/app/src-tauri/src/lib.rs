@@ -3021,15 +3021,42 @@ async fn stream_parse_epg(
     source_id: String,
     source_name: String,
     epg_url: String,
-    channel_mappings: Vec<epg_streaming::ChannelMapping>,
+    // Omit to have the mappings built natively from the database for this
+    // source's own feed (`mapping_scope`, `feed_ref`, `unservable_feeds`).
+    channel_mappings: Option<Vec<epg_streaming::ChannelMapping>>,
     advanced_epg_matching: bool,
     timeshift_hours: Option<f64>,
     clear_existing: bool,
     user_agent: Option<String>,
+    mapping_scope: Option<epg_streaming::MappingScope>,
+    feed_ref: Option<String>,
+    unservable_feeds: Option<Vec<String>>,
 ) -> Result<epg_streaming::EpgParseResult, String> {
-    epg_streaming::stream_parse_epg(app, &state.db, source_id, source_name, epg_url, channel_mappings, advanced_epg_matching, timeshift_hours.unwrap_or(0.0), clear_existing, user_agent)
-        .await
-        .map_err(|e| format!("Stream parse EPG failed: {}", e))
+    let timeshift_hours = timeshift_hours.unwrap_or(0.0);
+    let result = match channel_mappings {
+        Some(channel_mappings) => {
+            epg_streaming::stream_parse_epg(app, &state.db, source_id, source_name, epg_url, channel_mappings, advanced_epg_matching, timeshift_hours, clear_existing, user_agent).await
+        }
+        None => {
+            let feed_ref = feed_ref.unwrap_or_else(|| source_id.clone());
+            epg_streaming::stream_parse_epg_from_db(
+                app,
+                &state.db,
+                source_id,
+                source_name,
+                epg_url,
+                mapping_scope.unwrap_or(epg_streaming::MappingScope::All),
+                feed_ref,
+                unservable_feeds.unwrap_or_default(),
+                advanced_epg_matching,
+                timeshift_hours,
+                clear_existing,
+                user_agent,
+            )
+            .await
+        }
+    };
+    result.map_err(|e| format!("Stream parse EPG failed: {}", e))
 }
 
 /// Parse EPG from local file with progress updates

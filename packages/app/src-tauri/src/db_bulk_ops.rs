@@ -887,6 +887,117 @@ pub fn bulk_delete_categories(db: &DvrDatabase, category_ids: Vec<String>) -> Re
     Ok(deleted as usize)
 }
 
+/// What a native playlist sync removed from one source: the channels and
+/// categories the provider no longer lists, plus what the source holds after.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct StaleRemoval {
+    pub stale_channels: usize,
+    pub stale_categories: usize,
+    /// Channels and categories the source holds once the stale rows are gone.
+    pub channel_count: usize,
+    pub category_count: usize,
+    /// The provider listed no channels at all, so nothing was removed: an empty
+    /// answer is far more likely an outage or an expired account than a
+    /// provider that really dropped every channel, and the cached channels are
+    /// the last good data.
+    pub kept_on_empty: bool,
+}
+
+/// Remove a source's channels and categories that the playlist just parsed no
+/// longer contains.
+///
+/// This replaces the renderer reading every channel of the source back and
+/// diffing ~20k ids in JS (a one-second main-thread stall on a slow TV). It
+/// removes exactly what `bulk_delete_channels` and `bulk_delete_categories` did
+/// for the same ids — the channel rows, their `channel_categories` membership
+/// rows, and the category rows — and nothing else: EPG overrides, aliases kept
+/// in overrides, feed pins and access rules are keyed by stream id and stay, as
+/// they always have, so a channel that comes back finds them again.
+pub fn delete_stale_source_rows(
+    db: &DvrDatabase,
+    source_id: &str,
+    keep_channel_ids: &std::collections::HashSet<String>,
+    keep_category_ids: &std::collections::HashSet<String>,
+) -> Result<StaleRemoval> {
+    with_db_retry(|| {
+        let mut conn = db.get_conn()?;
+        delete_stale_source_rows_conn(&mut conn, source_id, keep_channel_ids, keep_category_ids)
+    })
+}
+
+pub(crate) fn delete_stale_source_rows_conn(
+    conn: &mut rusqlite::Connection,
+    source_id: &str,
+    keep_channel_ids: &std::collections::HashSet<String>,
+    keep_category_ids: &std::collections::HashSet<String>,
+) -> Result<StaleRemoval> {
+    // Small enough for any SQLite build's bound-parameter limit.
+    const CHUNK: usize = 500;
+
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+
+    let read_ids = |sql: &str| -> Result<Vec<String>> {
+        let mut stmt = tx.prepare(sql)?;
+        let rows = stmt.query_map(params![source_id], |row| row.get::<_, String>(0))?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    };
+
+    let kept_on_empty = keep_channel_ids.is_empty();
+    let mut removal = StaleRemoval { kept_on_empty, ..StaleRemoval::default() };
+
+    if !kept_on_empty {
+        let stale_channels: Vec<String> = read_ids("SELECT stream_id FROM channels WHERE source_id = ?1")?
+            .into_iter()
+            .filter(|id| !keep_channel_ids.contains(id))
+            .collect();
+        for chunk in stale_channels.chunks(CHUNK) {
+            let placeholders = vec!["?"; chunk.len()].join(", ");
+            let ids = rusqlite::params_from_iter(chunk.iter());
+            removal.stale_channels += tx.execute(
+                &format!("DELETE FROM channels WHERE stream_id IN ({})", placeholders),
+                ids,
+            )?;
+            // No FK cascades are enabled, so the membership map is kept in step
+            // by hand (as bulk_delete_channels does).
+            tx.execute(
+                &format!("DELETE FROM channel_categories WHERE stream_id IN ({})", placeholders),
+                rusqlite::params_from_iter(chunk.iter()),
+            )?;
+        }
+
+        let stale_categories: Vec<String> =
+            read_ids("SELECT category_id FROM categories WHERE source_id = ?1")?
+                .into_iter()
+                .filter(|id| !keep_category_ids.contains(id))
+                .collect();
+        for chunk in stale_categories.chunks(CHUNK) {
+            let placeholders = vec!["?"; chunk.len()].join(", ");
+            removal.stale_categories += tx.execute(
+                &format!("DELETE FROM categories WHERE category_id IN ({})", placeholders),
+                rusqlite::params_from_iter(chunk.iter()),
+            )?;
+        }
+    }
+
+    removal.channel_count = tx.query_row(
+        "SELECT COUNT(*) FROM channels WHERE source_id = ?1",
+        params![source_id],
+        |row| row.get::<_, i64>(0),
+    )? as usize;
+    removal.category_count = tx.query_row(
+        "SELECT COUNT(*) FROM categories WHERE source_id = ?1",
+        params![source_id],
+        |row| row.get::<_, i64>(0),
+    )? as usize;
+
+    tx.commit()?;
+    Ok(removal)
+}
+
 /// Update sourcesMeta
 #[derive(Debug, Clone, Deserialize)]
 pub struct SourceMetaUpdate {
@@ -915,6 +1026,12 @@ pub struct SourceMetaUpdate {
     pub error: Option<String>,
     #[serde(default)]
     pub epg_timeshift_hours: Option<f64>,
+    /// When the guide was last refreshed for this source (any trigger).
+    #[serde(default)]
+    pub epg_last_synced: Option<String>,
+    /// When the playlist (channels/categories) was last refreshed.
+    #[serde(default)]
+    pub playlist_last_synced: Option<String>,
 }
 
 pub fn update_source_meta(db: &DvrDatabase, meta: SourceMetaUpdate) -> Result<()> {
@@ -946,7 +1063,9 @@ fn update_source_meta_inner(db: &DvrDatabase, meta: SourceMetaUpdate) -> Result<
             active_cons = COALESCE(?9, active_cons),
             max_connections = COALESCE(?10, max_connections),
             error = COALESCE(?11, error),
-            epg_timeshift_hours = COALESCE(?12, epg_timeshift_hours)
+            epg_timeshift_hours = COALESCE(?12, epg_timeshift_hours),
+            epg_last_synced = COALESCE(?14, epg_last_synced),
+            playlist_last_synced = COALESCE(?15, playlist_last_synced)
         WHERE source_id = ?13",
         params![
             meta.epg_url,
@@ -962,6 +1081,8 @@ fn update_source_meta_inner(db: &DvrDatabase, meta: SourceMetaUpdate) -> Result<
             meta.error,
             meta.epg_timeshift_hours,
             meta.source_id,
+            meta.epg_last_synced,
+            meta.playlist_last_synced,
         ],
     )?;
 
@@ -971,8 +1092,9 @@ fn update_source_meta_inner(db: &DvrDatabase, meta: SourceMetaUpdate) -> Result<
             "INSERT INTO sourcesMeta (
                 source_id, epg_url, last_synced, vod_last_synced, channel_count,
                 category_count, vod_movie_count, vod_series_count, expiry_date,
-                active_cons, max_connections, error, epg_timeshift_hours
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                active_cons, max_connections, error, epg_timeshift_hours,
+                epg_last_synced, playlist_last_synced
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
             params![
                 meta.source_id,
                 meta.epg_url,
@@ -987,6 +1109,8 @@ fn update_source_meta_inner(db: &DvrDatabase, meta: SourceMetaUpdate) -> Result<
                 meta.max_connections,
                 meta.error,
                 meta.epg_timeshift_hours,
+                meta.epg_last_synced,
+                meta.playlist_last_synced,
             ],
         )?;
     }
@@ -1398,5 +1522,74 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM t", [], |r| r.get(0))
             .unwrap();
         assert_eq!(count, 0); // nothing was written by the rejected requests
+    }
+
+    fn playlist_conn() -> rusqlite::Connection {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE channels (stream_id TEXT PRIMARY KEY, source_id TEXT, is_favorite BOOLEAN);
+             CREATE TABLE channel_categories (stream_id TEXT, source_id TEXT, category_id TEXT,
+                 PRIMARY KEY (stream_id, category_id));
+             CREATE TABLE categories (category_id TEXT PRIMARY KEY, source_id TEXT);
+             CREATE TABLE epg_channel_overrides (stream_id TEXT PRIMARY KEY, epg_channel_id TEXT);
+             INSERT INTO channels VALUES ('a_1', 'a', 1), ('a_2', 'a', 0), ('a_3', 'a', 1), ('b_1', 'b', 0);
+             INSERT INTO channel_categories VALUES ('a_1', 'a', 'a_c1'), ('a_2', 'a', 'a_c2'),
+                 ('a_3', 'a', 'a_c2'), ('b_1', 'b', 'b_c1');
+             INSERT INTO categories VALUES ('a_c1', 'a'), ('a_c2', 'a'), ('b_c1', 'b');
+             INSERT INTO epg_channel_overrides VALUES ('a_3', 'kept.override');",
+        )
+        .unwrap();
+        conn
+    }
+
+    fn ids(conn: &rusqlite::Connection, sql: &str) -> Vec<String> {
+        let mut stmt = conn.prepare(sql).unwrap();
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0)).unwrap();
+        let mut out: Vec<String> = rows.map(|r| r.unwrap()).collect();
+        out.sort();
+        out
+    }
+
+    fn set(items: &[&str]) -> std::collections::HashSet<String> {
+        items.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn stale_rows_of_the_synced_source_are_removed_with_their_memberships() {
+        let mut conn = playlist_conn();
+        let removal =
+            delete_stale_source_rows_conn(&mut conn, "a", &set(&["a_1", "a_2"]), &set(&["a_c1"]))
+                .unwrap();
+
+        assert_eq!(
+            removal,
+            StaleRemoval {
+                stale_channels: 1,
+                stale_categories: 1,
+                channel_count: 2,
+                category_count: 1,
+                kept_on_empty: false,
+            }
+        );
+        assert_eq!(ids(&conn, "SELECT stream_id FROM channels"), vec!["a_1", "a_2", "b_1"]);
+        assert_eq!(
+            ids(&conn, "SELECT stream_id FROM channel_categories"),
+            vec!["a_1", "a_2", "b_1"]
+        );
+        assert_eq!(ids(&conn, "SELECT category_id FROM categories"), vec!["a_c1", "b_c1"]);
+        // Overrides are keyed by stream id and survive, as with bulk_delete_channels.
+        assert_eq!(ids(&conn, "SELECT stream_id FROM epg_channel_overrides"), vec!["a_3"]);
+    }
+
+    #[test]
+    fn an_empty_playlist_keeps_the_cached_channels() {
+        let mut conn = playlist_conn();
+        let removal =
+            delete_stale_source_rows_conn(&mut conn, "a", &set(&[]), &set(&[])).unwrap();
+        assert!(removal.kept_on_empty);
+        assert_eq!(removal.stale_channels, 0);
+        assert_eq!(removal.channel_count, 3);
+        assert_eq!(removal.category_count, 2);
+        assert_eq!(ids(&conn, "SELECT stream_id FROM channels").len(), 4);
     }
 }

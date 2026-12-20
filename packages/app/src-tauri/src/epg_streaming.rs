@@ -185,6 +185,10 @@ pub struct EpgParseResult {
     /// Wall time of insert_ms that was spent waiting for the SQLite write
     /// lock (contention), not writing rows.
     pub lock_wait_ms: u64,
+    /// How the mappings were built, when Rust built them from the database
+    /// (`stream_parse_epg_from_db`); absent when the caller sent them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mapping: Option<SourceMappingStats>,
 }
 
 /// Configuration for one source in a multi-source EPG parse
@@ -282,7 +286,11 @@ fn covered_stream_ids(
 /// corrected at the source.
 ///
 /// A flagged channel with no alias keeps its provider name (never an empty key).
+///
+/// The provider name is trimmed, as the renderer's `effectiveMatchName` does: a
+/// blank name is no matching key at all.
 fn effective_match_name(name: &str, alias: Option<&str>, match_by_alias: bool) -> String {
+    let name = name.trim();
     if !match_by_alias {
         return name.to_string();
     }
@@ -391,8 +399,47 @@ fn build_needing_mappings(
     pins: &HashMap<String, String>,
     feed_ref: Option<&str>,
 ) -> Vec<ChannelMapping> {
+    let mut stats = SourceMappingStats::default();
+    build_feed_mappings(channels, covered, overrides, pins, feed_ref, true, &mut stats)
+}
+
+/// Counts behind one source's mapping build, for the sync log line (the
+/// renderer used to compute these itself from the full channel array).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct SourceMappingStats {
+    /// Channels of the source considered at all.
+    pub channels: usize,
+    /// Channels left out because the user pinned them to another feed.
+    pub pinned_elsewhere: usize,
+    /// Channels left out because their guide is still current (gap-fill only).
+    pub covered: usize,
+    /// Channels this pass may write (`channels - pinned_elsewhere - covered`).
+    pub eligible: usize,
+    /// Eligible channels with any matching key (override, tvg-id or name).
+    pub mapped: usize,
+    /// Mapped channels whose key is an id (override or tvg-id), not a name.
+    pub with_epg_id: usize,
+}
+
+/// Core mapping rule shared by every pass that builds mappings in Rust.
+///
+/// * A channel pinned to another feed is skipped.
+/// * A channel in `covered` is skipped — unless it is pinned to *this* feed and
+///   `refill_pinned_here` is set (see `build_needing_mappings`).
+/// * The key is override, then tvg-id, then name; empty strings count as absent,
+///   exactly like the renderer's `a || b || c` chain.
+fn build_feed_mappings(
+    channels: Vec<(String, Option<String>, String)>, // stream_id, epg_channel_id, name
+    covered: &std::collections::HashSet<String>,
+    overrides: &HashMap<String, String>,
+    pins: &HashMap<String, String>,
+    feed_ref: Option<&str>,
+    refill_pinned_here: bool,
+    stats: &mut SourceMappingStats,
+) -> Vec<ChannelMapping> {
     let mut mappings = Vec::with_capacity(channels.len());
     for (stream_id, epg_channel_id, name) in channels {
+        stats.channels += 1;
         // Channel pinned to a specific feed: only that feed may fill it, so it
         // is left out of every other pass' needing pool. Without this a
         // higher-priority global EPG could overwrite the feed the user chose in
@@ -402,25 +449,29 @@ fn build_needing_mappings(
         let pinned_here = matches!(pin, Some(pin) if feed_ref == Some(pin.as_str()));
         if let Some(pin) = pin {
             if feed_ref != Some(pin.as_str()) {
+                stats.pinned_elsewhere += 1;
                 continue;
             }
         }
-        if !pinned_here && covered.contains(&stream_id) {
+        if !(refill_pinned_here && pinned_here) && covered.contains(&stream_id) {
+            stats.covered += 1;
             continue;
         }
+        stats.eligible += 1;
         // Override wins, then epg_channel_id, then name (empty strings are
         // falsy, exactly like the JS `a || b || c` chain).
-        let effective = overrides
-            .get(&stream_id)
-            .cloned()
-            .or_else(|| {
-                let id = epg_channel_id.as_deref().unwrap_or("");
-                if id.is_empty() { None } else { Some(id.to_string()) }
-            })
-            .or_else(|| {
-                if name.is_empty() { None } else { Some(name.clone()) }
-            });
+        let id_key = overrides.get(&stream_id).cloned().or_else(|| {
+            let id = epg_channel_id.as_deref().unwrap_or("");
+            if id.is_empty() { None } else { Some(id.to_string()) }
+        });
+        if id_key.is_some() {
+            stats.with_epg_id += 1;
+        }
+        let effective = id_key.or_else(|| {
+            if name.is_empty() { None } else { Some(name.clone()) }
+        });
         if let Some(epg_channel_id) = effective {
+            stats.mapped += 1;
             mappings.push(ChannelMapping {
                 epg_channel_id,
                 stream_id,
@@ -429,6 +480,130 @@ fn build_needing_mappings(
         }
     }
     mappings
+}
+
+/// User tvg-id overrides (`epg_channel_overrides.epg_channel_id`), shared by
+/// every source. Blank values are no override.
+fn load_override_map(conn: &rusqlite::Connection) -> Result<HashMap<String, String>, String> {
+    let mut overrides: HashMap<String, String> = HashMap::new();
+    let mut stmt = conn
+        .prepare("SELECT stream_id, epg_channel_id FROM epg_channel_overrides")
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, Option<String>>(1)?,
+            ))
+        })
+        .map_err(|e| e.to_string())?;
+    for row in rows {
+        let (stream_id, epg_id) = row.map_err(|e| e.to_string())?;
+        if let Some(id) = epg_id {
+            if !id.trim().is_empty() {
+                overrides.insert(stream_id, id);
+            }
+        }
+    }
+    Ok(overrides)
+}
+
+/// A source's channels as the EPG passes see them: `(stream_id, epg_channel_id,
+/// match name)`, the match name already resolved through `match_by_alias`.
+///
+/// This is the single query every Rust-built mapping reads channels through, so
+/// a rule restricting which channels get a guide at all (playlist filtering,
+/// #37) is one WHERE clause here.
+fn query_source_channels(
+    conn: &rusqlite::Connection,
+    source_id: &str,
+    alias_matchers: &std::collections::HashSet<String>,
+) -> Result<Vec<(String, Option<String>, String)>, String> {
+    let mut stmt = conn
+        .prepare("SELECT stream_id, epg_channel_id, name, alias FROM channels WHERE source_id = ?")
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map(rusqlite::params![source_id], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, Option<String>>(1)?,
+                row.get::<_, Option<String>>(2)?,
+                row.get::<_, Option<String>>(3)?,
+            ))
+        })
+        .map_err(|e| e.to_string())?;
+    let mut out = Vec::new();
+    for row in rows {
+        let (stream_id, epg_channel_id, name, alias) = row.map_err(|e| e.to_string())?;
+        let flagged = alias_matchers.contains(&stream_id);
+        let name = effective_match_name(&name.unwrap_or_default(), alias.as_deref(), flagged);
+        out.push((stream_id, epg_channel_id, name));
+    }
+    Ok(out)
+}
+
+/// Which of a source's channels a source-feed pass maps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MappingScope {
+    /// Every channel the feed may write: the source's own primary guide, which
+    /// wipes and replaces the source's programmes.
+    All,
+    /// Only channels whose guide has run out (no programme ending at or after
+    /// now): the extra-URL waterfall, which fills gaps and never re-visits a
+    /// channel that still has guide data.
+    Needing,
+}
+
+/// Mappings for one source's own feed, built from the database the way the
+/// renderer used to build them from its channel array (its former
+/// `filterChannelsForFeed`, `loadEpgChannelOverrideMap` and
+/// `loadEpgAliasMatchNames`, with `effectiveMatchName`), so
+/// the ~20k-entry array no longer crosses IPC.
+pub fn load_source_feed_mappings_conn(
+    conn: &rusqlite::Connection,
+    source_id: &str,
+    scope: MappingScope,
+    feed_ref: &str,
+    unservable_feeds: &[String],
+) -> Result<(Vec<ChannelMapping>, SourceMappingStats), String> {
+    let overrides = load_override_map(conn)?;
+    let mut pins = load_feed_pins(conn);
+    drop_unservable_pins(&mut pins, unservable_feeds);
+    let alias_matchers = load_alias_matchers(conn);
+    let channels = query_source_channels(conn, source_id, &alias_matchers)?;
+    let covered = match scope {
+        MappingScope::All => std::collections::HashSet::new(),
+        MappingScope::Needing => {
+            covered_stream_ids(&load_stream_end_times(conn, source_id)?, &epg_coverage_cutoff())
+        }
+    };
+    let mut stats = SourceMappingStats::default();
+    // The waterfall never re-fills a channel that still has a guide, pinned
+    // here or not (the renderer's rule for these URLs).
+    let mappings = build_feed_mappings(
+        channels,
+        &covered,
+        &overrides,
+        &pins,
+        Some(feed_ref),
+        false,
+        &mut stats,
+    );
+    Ok((mappings, stats))
+}
+
+pub fn load_source_feed_mappings(
+    db: &DvrDatabase,
+    source_id: &str,
+    scope: MappingScope,
+    feed_ref: &str,
+    unservable_feeds: &[String],
+) -> Result<(Vec<ChannelMapping>, SourceMappingStats), String> {
+    let conn = db
+        .get_conn()
+        .map_err(|e| format!("Failed to open DB for EPG mappings: {}", e))?;
+    load_source_feed_mappings_conn(&conn, source_id, scope, feed_ref, unservable_feeds)
 }
 
 /// Load the needing-EPG channel mappings for a set of source refs directly
@@ -455,28 +630,7 @@ pub fn load_channel_mappings_from_db(
         .map_err(|e| format!("Failed to open DB for EPG mappings: {}", e))?;
 
     // User overrides are shared across all sources; load once.
-    let mut overrides: HashMap<String, String> = HashMap::new();
-    {
-        let mut stmt = conn
-            .prepare("SELECT stream_id, epg_channel_id FROM epg_channel_overrides")
-            .map_err(|e| e.to_string())?;
-        let rows = stmt
-            .query_map([], |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, Option<String>>(1)?,
-                ))
-            })
-            .map_err(|e| e.to_string())?;
-        for row in rows {
-            let (stream_id, epg_id) = row.map_err(|e| e.to_string())?;
-            if let Some(id) = epg_id {
-                if !id.trim().is_empty() {
-                    overrides.insert(stream_id, id);
-                }
-            }
-        }
-    }
+    let overrides = load_override_map(&conn)?;
 
     // Feed pins (`epg_source_id`), same for every source in this pass. Read
     // best-effort: the column is added by the renderer's migration, so an older
@@ -504,35 +658,7 @@ pub fn load_channel_mappings_from_db(
 
     let mut configs = Vec::with_capacity(sources.len());
     for src in sources {
-        let channels: Vec<(String, Option<String>, String)> = {
-            let mut stmt = conn
-                .prepare(
-                    "SELECT stream_id, epg_channel_id, name, alias FROM channels WHERE source_id = ?",
-                )
-                .map_err(|e| e.to_string())?;
-            let rows = stmt
-                .query_map(rusqlite::params![src.source_id], |row| {
-                    Ok((
-                        row.get::<_, String>(0)?,
-                        row.get::<_, Option<String>>(1)?,
-                        row.get::<_, Option<String>>(2)?,
-                        row.get::<_, Option<String>>(3)?,
-                    ))
-                })
-                .map_err(|e| e.to_string())?;
-            let mut out = Vec::new();
-            for row in rows {
-                let (stream_id, epg_channel_id, name, alias) = row.map_err(|e| e.to_string())?;
-                let flagged = alias_matchers.contains(&stream_id);
-                let name = effective_match_name(
-                    &name.unwrap_or_default(),
-                    alias.as_deref(),
-                    flagged,
-                );
-                out.push((stream_id, epg_channel_id, name));
-            }
-            out
-        };
+        let channels = query_source_channels(&conn, &src.source_id, &alias_matchers)?;
 
         let end_times = load_stream_end_times(&conn, &src.source_id)?;
         let covered = covered_stream_ids(&end_times, &cutoff);
@@ -913,6 +1039,7 @@ pub async fn stream_parse_epg<R: tauri::Runtime>(
         parse_ms: parser_result.parse_ms,
         insert_ms: inserter_result.insert_ms,
         lock_wait_ms: inserter_result.lock_wait_ms,
+        mapping: None,
     };
 
     info!(
@@ -927,6 +1054,89 @@ pub async fn stream_parse_epg<R: tauri::Runtime>(
 
     append_epg_timing_record(&app_handle, &source_id, &source_name, &epg_url, &result);
 
+    Ok(result)
+}
+
+/// `stream_parse_epg` for a source's own feed, with the channel mappings built
+/// here from the database instead of sent by the renderer.
+///
+/// Building ~20k mappings in the WebView and serialising them across IPC held
+/// the TV's main thread for over a second per guide refresh; the database
+/// already has everything needed. When nothing maps, the feed is not downloaded
+/// at all and the source's existing guide is left untouched (what the renderer
+/// did when its own array came out empty).
+#[allow(clippy::too_many_arguments)]
+pub async fn stream_parse_epg_from_db<R: tauri::Runtime>(
+    app_handle: tauri::AppHandle<R>,
+    db: &DvrDatabase,
+    source_id: String,
+    source_name: String,
+    epg_url: String,
+    scope: MappingScope,
+    feed_ref: String,
+    unservable_feeds: Vec<String>,
+    advanced_epg_matching: bool,
+    timeshift_hours: f64,
+    clear_existing: bool,
+    user_agent: Option<String>,
+) -> Result<EpgParseResult> {
+    let started = std::time::Instant::now();
+    let (mappings, stats) = {
+        let db = db.clone();
+        let source_id = source_id.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            load_source_feed_mappings(&db, &source_id, scope, &feed_ref, &unservable_feeds)
+        })
+        .await
+        .map_err(|e| anyhow::anyhow!("EPG mapping task failed: {}", e))?
+        .map_err(|e| anyhow::anyhow!(e))?
+    };
+    info!(
+        "[EPG] Source {}: {:?} mappings built in {} ms: {} of {} channels eligible ({} pinned to another feed, {} with a current guide), {} mapped ({} by id)",
+        source_id,
+        scope,
+        started.elapsed().as_millis(),
+        stats.eligible,
+        stats.channels,
+        stats.pinned_elsewhere,
+        stats.covered,
+        stats.mapped,
+        stats.with_epg_id
+    );
+
+    if mappings.is_empty() {
+        return Ok(EpgParseResult {
+            source_id,
+            total_programs: 0,
+            matched_programs: 0,
+            inserted_programs: 0,
+            unmatched_channels: 0,
+            matched_channels: 0,
+            duration_ms: started.elapsed().as_millis() as u64,
+            bytes_processed: 0,
+            download_ms: 0,
+            decompress_ms: 0,
+            parse_ms: 0,
+            insert_ms: 0,
+            lock_wait_ms: 0,
+            mapping: Some(stats),
+        });
+    }
+
+    let mut result = stream_parse_epg(
+        app_handle,
+        db,
+        source_id,
+        source_name,
+        epg_url,
+        mappings,
+        advanced_epg_matching,
+        timeshift_hours,
+        clear_existing,
+        user_agent,
+    )
+    .await?;
+    result.mapping = Some(stats);
     Ok(result)
 }
 
@@ -1393,6 +1603,7 @@ pub async fn stream_parse_epg_multi<R: tauri::Runtime>(
             parse_ms,
             insert_ms,
             lock_wait_ms,
+            mapping: None,
         };
 
         info!(
@@ -3786,6 +3997,7 @@ pub async fn parse_epg_file<R: tauri::Runtime>(
         parse_ms: parser_result.parse_ms,
         insert_ms: inserter_result.insert_ms,
         lock_wait_ms: inserter_result.lock_wait_ms,
+        mapping: None,
     };
 
     info!(
@@ -4327,6 +4539,7 @@ pub async fn cache_entire_epg_db<R: tauri::Runtime>(
             parse_ms,
             insert_ms: per_source_insert_ms.get(sid).copied().unwrap_or(0),
             lock_wait_ms: per_source_lock_wait_ms.get(sid).copied().unwrap_or(0),
+            mapping: None,
         };
 
         append_epg_timing_record(&app_handle, sid, &config.source_name, &epg_url, &result);
@@ -4936,6 +5149,263 @@ mod tests {
         assert_eq!(by_id["s4"], "Name Four", "name used when no epg_channel_id");
         assert_eq!(by_id["s5"], "ID5", "name empty but id present");
         assert_eq!(by_id["s7"], "OVERRIDE", "override beats epg_channel_id");
+    }
+
+    /// A database shaped like the renderer's for the source-feed mapping tests.
+    fn source_feed_conn() -> rusqlite::Connection {
+        let conn = rusqlite::Connection::open_in_memory().expect("in-memory db");
+        conn.execute_batch(
+            "CREATE TABLE channels (
+                 stream_id TEXT PRIMARY KEY, source_id TEXT, name TEXT,
+                 epg_channel_id TEXT, alias TEXT
+             );
+             CREATE TABLE epg_channel_overrides (
+                 stream_id TEXT PRIMARY KEY, epg_channel_id TEXT, epg_source_id TEXT,
+                 match_by_alias INTEGER
+             );
+             CREATE TABLE programs (
+                 id TEXT PRIMARY KEY, stream_id TEXT, title TEXT, start TEXT, end TEXT,
+                 source_id TEXT
+             );",
+        )
+        .expect("schema");
+        // (stream_id, source, name, tvg-id, alias)
+        let channels: [(&str, &str, Option<&str>, Option<&str>, Option<&str>); 13] = [
+            ("a_plain", "src_a", Some("Plain One"), Some("plain.one"), None),
+            ("a_no_id", "src_a", Some("Name Only"), Some(""), None),
+            ("a_null_id", "src_a", Some(" Padded Name "), None, None),
+            ("a_nothing", "src_a", Some("   "), None, None),
+            ("a_null_name", "src_a", None, Some("id.only"), None),
+            ("a_override", "src_a", Some("Over"), Some("raw.id"), None),
+            ("a_alias", "src_a", Some("|DE| ZDF HD"), Some(""), Some(" ZDF ")),
+            ("a_alias_off", "src_a", Some("|DE| ARD HD"), Some(""), Some("ARD")),
+            ("a_alias_blank", "src_a", Some("Kept Name"), None, Some("  ")),
+            ("a_pin_here", "src_a", Some("Pinned Here"), Some("here.id"), None),
+            ("a_pin_link", "src_a", Some("Pinned Link"), Some("link.id"), None),
+            ("a_pin_dead", "src_a", Some("Pinned Dead"), Some("dead.id"), None),
+            ("b_other", "src_b", Some("Other Source"), Some("other.id"), None),
+        ];
+        for (id, src, name, tvg, alias) in channels {
+            conn.execute(
+                "INSERT INTO channels (stream_id, source_id, name, epg_channel_id, alias)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                rusqlite::params![id, src, name, tvg, alias],
+            )
+            .expect("channel");
+        }
+        // (stream_id, tvg-id override, pin, match_by_alias)
+        let overrides: [(&str, Option<&str>, Option<&str>, i64); 7] = [
+            ("a_override", Some("OVERRIDE.ID"), None, 0),
+            ("a_alias", None, None, 1),
+            ("a_alias_blank", None, None, 1),
+            ("a_pin_here", None, Some("src_a"), 0),
+            ("a_pin_link", None, Some("global_epg_link1"), 0),
+            ("a_pin_dead", None, Some("global_epg_gone"), 0),
+            ("b_other", None, Some(""), 0),
+        ];
+        for (id, epg, pin, by_alias) in overrides {
+            conn.execute(
+                "INSERT INTO epg_channel_overrides (stream_id, epg_channel_id, epg_source_id, match_by_alias)
+                 VALUES (?1, ?2, ?3, ?4)",
+                rusqlite::params![id, epg, pin, by_alias],
+            )
+            .expect("override");
+        }
+        // a_plain and a_pin_here still have a guide running into the future;
+        // a_no_id's guide ran out.
+        for (pid, stream_id, end) in [
+            ("p1", "a_plain", "2999-01-01T00:00:00.000Z"),
+            ("p2", "a_pin_here", "2999-01-01T00:00:00.000Z"),
+            ("p3", "a_no_id", "2000-01-01T00:00:00.000Z"),
+        ] {
+            conn.execute(
+                "INSERT INTO programs (id, stream_id, title, start, end, source_id)
+                 VALUES (?1, ?2, 't', '1999-01-01T00:00:00.000Z', ?3, 'src_a')",
+                rusqlite::params![pid, stream_id, end],
+            )
+            .expect("program");
+        }
+        conn
+    }
+
+    /// The renderer's mapping build for a source's own feed, transcribed rule for
+    /// rule from `syncEpgForSource`/`syncEpgFromUrl` (and, with `needing`, from
+    /// `syncAdditionalEpgUrls` before #58): loadEpgChannelOverrideMap, loadServableFeedPins,
+    /// filterChannelsForFeed, loadEpgAliasMatchNames + effectiveMatchName, then
+    /// `override || epg_channel_id || matchName`.
+    fn renderer_reference_mappings(
+        conn: &rusqlite::Connection,
+        source_id: &str,
+        unservable: &[&str],
+        needing: bool,
+    ) -> Vec<(String, String, String)> {
+        let mut overrides: HashMap<String, String> = HashMap::new();
+        let mut pins: HashMap<String, String> = HashMap::new();
+        let mut alias_names: HashMap<String, String> = HashMap::new();
+        {
+            let mut stmt = conn
+                .prepare("SELECT o.stream_id, o.epg_channel_id, o.epg_source_id, o.match_by_alias, c.alias FROM epg_channel_overrides o LEFT JOIN channels c ON c.stream_id = o.stream_id")
+                .unwrap();
+            let rows = stmt
+                .query_map([], |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, Option<String>>(1)?,
+                        r.get::<_, Option<String>>(2)?,
+                        r.get::<_, Option<i64>>(3)?,
+                        r.get::<_, Option<String>>(4)?,
+                    ))
+                })
+                .unwrap();
+            for row in rows {
+                let (sid, epg, pin, by_alias, alias) = row.unwrap();
+                if let Some(epg) = epg.filter(|e| !e.is_empty()) {
+                    overrides.insert(sid.clone(), epg);
+                }
+                if let Some(pin) = pin.filter(|p| !p.trim().is_empty()) {
+                    // dropUnservableFeedPins: the renderer passes the dead refs.
+                    if !unservable.contains(&pin.trim()) {
+                        pins.insert(sid.clone(), pin);
+                    }
+                }
+                if by_alias.unwrap_or(0) != 0 {
+                    if let Some(alias) = alias.map(|a| a.trim().to_string()).filter(|a| !a.is_empty()) {
+                        alias_names.insert(sid, alias);
+                    }
+                }
+            }
+        }
+        let now = epg_coverage_cutoff();
+        let with_upcoming: std::collections::HashSet<String> = {
+            let mut stmt = conn
+                .prepare("SELECT DISTINCT stream_id FROM programs WHERE source_id = ?1 AND end >= ?2")
+                .unwrap();
+            let rows = stmt
+                .query_map(rusqlite::params![source_id, now], |r| r.get::<_, String>(0))
+                .unwrap();
+            rows.map(|r| r.unwrap()).collect()
+        };
+        let mut stmt = conn
+            .prepare("SELECT stream_id, name, epg_channel_id FROM channels WHERE source_id = ?1")
+            .unwrap();
+        let rows = stmt
+            .query_map(rusqlite::params![source_id], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, Option<String>>(1)?,
+                    r.get::<_, Option<String>>(2)?,
+                ))
+            })
+            .unwrap();
+        let mut out = Vec::new();
+        for row in rows {
+            let (sid, name, epg) = row.unwrap();
+            if pins.get(&sid).map(String::as_str).unwrap_or(source_id) != source_id {
+                continue;
+            }
+            if needing && with_upcoming.contains(&sid) {
+                continue;
+            }
+            let match_name = alias_names
+                .get(&sid)
+                .cloned()
+                .unwrap_or_else(|| name.unwrap_or_default().trim().to_string());
+            let key = overrides
+                .get(&sid)
+                .cloned()
+                .or_else(|| epg.filter(|e| !e.is_empty()))
+                .or_else(|| Some(match_name.clone()).filter(|n| !n.is_empty()));
+            if let Some(key) = key {
+                out.push((sid, key, match_name));
+            }
+        }
+        out.sort();
+        out
+    }
+
+    fn sorted_triples(mappings: &[ChannelMapping]) -> Vec<(String, String, String)> {
+        let mut out: Vec<(String, String, String)> = mappings
+            .iter()
+            .map(|m| (m.stream_id.clone(), m.epg_channel_id.clone(), m.channel_name.clone()))
+            .collect();
+        out.sort();
+        out
+    }
+
+    #[test]
+    fn source_feed_mappings_match_the_renderer_build() {
+        let conn = source_feed_conn();
+        let unservable = vec!["global_epg_gone".to_string()];
+        let (mappings, stats) =
+            load_source_feed_mappings_conn(&conn, "src_a", MappingScope::All, "src_a", &unservable)
+                .expect("mappings");
+        assert_eq!(
+            sorted_triples(&mappings),
+            renderer_reference_mappings(&conn, "src_a", &["global_epg_gone"], false)
+        );
+
+        let by_id: HashMap<&str, (&str, &str)> = mappings
+            .iter()
+            .map(|m| (m.stream_id.as_str(), (m.epg_channel_id.as_str(), m.channel_name.as_str())))
+            .collect();
+        // The source's own feed refreshes every channel it may write, current
+        // guide or not (it wipes and replaces).
+        assert!(by_id.contains_key("a_plain"));
+        assert_eq!(by_id["a_override"].0, "OVERRIDE.ID");
+        assert_eq!(by_id["a_no_id"].0, "Name Only");
+        assert_eq!(by_id["a_null_id"], ("Padded Name", "Padded Name"));
+        assert_eq!(by_id["a_null_name"], ("id.only", ""));
+        assert_eq!(by_id["a_alias"], ("ZDF", "ZDF"), "opted-in alias replaces the name");
+        assert_eq!(by_id["a_alias_off"].0, "|DE| ARD HD", "alias unused without the flag");
+        assert_eq!(by_id["a_alias_blank"].0, "Kept Name", "blank alias keeps the name");
+        assert!(by_id.contains_key("a_pin_here"), "pinned to this source");
+        assert!(by_id.contains_key("a_pin_dead"), "pin naming a gone feed is ignored");
+        assert!(!by_id.contains_key("a_pin_link"), "pinned to a global EPG link");
+        assert!(!by_id.contains_key("a_nothing"), "no id and a blank name: no key");
+        assert!(!by_id.contains_key("b_other"), "another source's channel");
+
+        assert_eq!(stats.channels, 12);
+        assert_eq!(stats.pinned_elsewhere, 1);
+        assert_eq!(stats.covered, 0);
+        assert_eq!(stats.eligible, 11);
+        assert_eq!(stats.mapped, 10);
+        assert_eq!(stats.with_epg_id, 5);
+
+        // Without the dead-feed list the stale pin is honoured, exactly as the
+        // renderer's filter would honour it.
+        let (kept, _) =
+            load_source_feed_mappings_conn(&conn, "src_a", MappingScope::All, "src_a", &[])
+                .expect("mappings");
+        assert_eq!(
+            sorted_triples(&kept),
+            renderer_reference_mappings(&conn, "src_a", &[], false)
+        );
+        assert!(!kept.iter().any(|m| m.stream_id == "a_pin_dead"));
+    }
+
+    #[test]
+    fn waterfall_mappings_match_the_renderer_build() {
+        let conn = source_feed_conn();
+        let unservable = vec!["global_epg_gone".to_string()];
+        let (mappings, stats) = load_source_feed_mappings_conn(
+            &conn,
+            "src_a",
+            MappingScope::Needing,
+            "src_a",
+            &unservable,
+        )
+        .expect("mappings");
+        assert_eq!(
+            sorted_triples(&mappings),
+            renderer_reference_mappings(&conn, "src_a", &["global_epg_gone"], true)
+        );
+        let ids: Vec<&str> = mappings.iter().map(|m| m.stream_id.as_str()).collect();
+        // A current guide keeps a channel out of the waterfall, pinned here or not.
+        assert!(!ids.contains(&"a_plain"));
+        assert!(!ids.contains(&"a_pin_here"));
+        // A guide that ran out puts it back.
+        assert!(ids.contains(&"a_no_id"));
+        assert_eq!(stats.covered, 2);
     }
 
     #[test]

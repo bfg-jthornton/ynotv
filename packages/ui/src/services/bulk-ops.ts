@@ -159,6 +159,10 @@ export interface SourceMetaUpdate {
   max_connections?: string;
   error?: string;
   epg_timeshift_hours?: number;
+  /** Guide step finished (any trigger). */
+  epg_last_synced?: string;
+  /** Channels and categories stored. */
+  playlist_last_synced?: string;
 }
 
 // ============================================================================
@@ -426,6 +430,8 @@ export async function updateSourceMeta(meta: SourceMetaUpdate): Promise<void> {
     active_cons: meta.active_cons !== undefined && meta.active_cons !== null ? String(meta.active_cons) : undefined,
     max_connections: meta.max_connections !== undefined && meta.max_connections !== null ? String(meta.max_connections) : undefined,
     error: meta.error !== undefined && meta.error !== null ? String(meta.error) : undefined,
+    epg_last_synced: meta.epg_last_synced ? String(meta.epg_last_synced) : undefined,
+    playlist_last_synced: meta.playlist_last_synced ? String(meta.playlist_last_synced) : undefined,
   };
   await invoke('update_source_meta', { meta: sanitizedMeta });
   dbEvents.notify('sourcesMeta', 'update');

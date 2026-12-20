@@ -79,7 +79,12 @@ export interface StoredCategory extends Category {
 export interface SourceMeta {
   source_id: string;
   epg_url?: string;
+  /** Last run that finished through the guide step (a failed run also stamps it). */
   last_synced?: Date | string; // Dates are strings in SQLite
+  /** Guide refreshed (full sync or guide-only refresh); see utils/sourceRefreshPlan. */
+  epg_last_synced?: Date | string;
+  /** Playlist (channels/categories) stored; refreshed every PLAYLIST_REFRESH_HOURS. */
+  playlist_last_synced?: Date | string;
   vod_last_synced?: Date | string;
   channel_count: number;
   category_count: number;
@@ -671,7 +676,7 @@ class YnotvDatabase extends SqliteDatabase {
     // Each version block runs exactly ONCE. To add new columns in the future,
     // increment DB_VERSION and add a new case (do NOT modify existing cases).
     // ─────────────────────────────────────────────────────────────────────────
-    const DB_VERSION = 31;
+    const DB_VERSION = 32;
     const versionResult = await db.select('PRAGMA user_version') as Array<{ user_version: number }>;
     const currentVersion = versionResult[0]?.user_version ?? 0;
 
@@ -1155,6 +1160,19 @@ class YnotvDatabase extends SqliteDatabase {
         }
       }
 
+      // v32: separate guide and playlist freshness stamps on sourcesMeta, so a
+      // due guide no longer re-downloads the whole playlist (see
+      // utils/sourceRefreshPlan). Existing rows start empty and fall back to
+      // last_synced. A fresh database gets the columns from CREATE TABLE below.
+      if (currentVersion < 32) {
+        console.log('[DB] v32 migration: Adding guide/playlist sync stamps to sourcesMeta');
+        const addColumn = async (table: string, col: string, type: string) => {
+          try { await db.execute(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`); } catch { /* already exists */ }
+        };
+        await addColumn('sourcesMeta', 'epg_last_synced', 'TEXT');
+        await addColumn('sourcesMeta', 'playlist_last_synced', 'TEXT');
+      }
+
       // Bump the stored version so these migrations never run again
       await db.execute(`PRAGMA user_version = ${DB_VERSION}`);
       console.log(`[DB] Migration to v${DB_VERSION} complete`);
@@ -1196,7 +1214,9 @@ class YnotvDatabase extends SqliteDatabase {
         max_connections TEXT,
         error TEXT,
         display_order INTEGER,
-        epg_timeshift_hours REAL DEFAULT 0
+        epg_timeshift_hours REAL DEFAULT 0,
+        epg_last_synced TEXT,
+        playlist_last_synced TEXT
       )`);
 
     // Prefs

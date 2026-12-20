@@ -55,6 +55,42 @@ export interface EpgParseResult {
   insert_ms: number;
   /** Wall time of insert_ms spent waiting for the SQLite write lock (contention), not writing rows. */
   lock_wait_ms: number;
+  /** How Rust built the mappings, when it built them from the database (see SourceFeedMappings). */
+  mapping?: SourceMappingStats;
+}
+
+/** Counts behind a mapping build done natively from the database. */
+export interface SourceMappingStats {
+  /** Channels of the source considered. */
+  channels: number;
+  /** Left out: pinned to another feed. */
+  pinned_elsewhere: number;
+  /** Left out: guide still current (waterfall only). */
+  covered: number;
+  /** Channels this pass may write. */
+  eligible: number;
+  /** Eligible channels with any matching key (override, tvg-id or name). */
+  mapped: number;
+  /** Mapped channels keyed by an id (override or tvg-id) rather than a name. */
+  with_epg_id: number;
+}
+
+/**
+ * Ask Rust to build a source's own-feed mappings from the database instead of
+ * sending them. It applies the same rules the renderer used to (tvg-id
+ * overrides, feed pins, match-by-alias), so ~20k mappings no longer cross IPC.
+ *
+ * - `all`: every channel the feed may write (the source's primary guide).
+ * - `needing`: only channels whose guide has run out (the extra-URL waterfall).
+ */
+export interface SourceFeedMappings {
+  fromDb: {
+    scope: 'all' | 'needing';
+    /** Feed identity for pins; defaults to the source id. */
+    feedRef?: string;
+    /** Pinned feeds that no longer exist (see loadServableFeedPins). */
+    unservableFeeds: string[];
+  };
 }
 
 /**
@@ -219,7 +255,7 @@ export async function streamParseEpg(
   sourceId: string,
   sourceName: string,
   epgUrl: string,
-  channelMappings: ChannelMapping[],
+  channelMappings: ChannelMapping[] | SourceFeedMappings,
   onProgress?: EpgProgressCallback,
   advancedEpgMatching?: boolean,
   timeshiftHours?: number,
@@ -230,6 +266,14 @@ export async function streamParseEpg(
   const urlsToTry = candidateUrls && candidateUrls.length > 0
     ? candidateUrls
     : getEpgUrlCandidates(epgUrl);
+  const mappingArgs = Array.isArray(channelMappings)
+    ? { channelMappings }
+    : {
+      channelMappings: null,
+      mappingScope: channelMappings.fromDb.scope,
+      feedRef: channelMappings.fromDb.feedRef ?? sourceId,
+      unservableFeeds: channelMappings.fromDb.unservableFeeds,
+    };
 
   let lastError: any = null;
 
@@ -257,7 +301,7 @@ export async function streamParseEpg(
         sourceId,
         sourceName,
         epgUrl: currentUrl,
-        channelMappings,
+        ...mappingArgs,
         advancedEpgMatching: advancedEpgMatching ?? false,
         timeshiftHours: timeshiftHours ?? 0,
         clearExisting,

@@ -12,7 +12,9 @@ import { useMemo, useCallback, useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18n from '../../i18n';
 import { useSettingsStore } from '../../stores/settingsStore';
-import { supportsFolderAccess } from '../../utils/platform';
+import { isAndroid, supportsFolderAccess } from '../../utils/platform';
+import { queryWhileTyping } from '../../utils/searchDraft';
+import { closeTextField } from '../../services/spatialNavigation';
 import { useLiveQuery } from '../../hooks/useSqliteLiveQuery';
 import { db } from '../../db';
 import { useSidebarDragHotkey } from '../../stores/uiStore';
@@ -571,12 +573,37 @@ export function VerticalSidebar({
 
     const showDragHint = dragHintVisible && (groupedCategories.entries.length > 0 || groupedCategories.orphans.length > 0);
 
-    // Handle search key down
-    const handleSearchKeyDown = useCallback((e: React.KeyboardEvent) => {
-        if (e.key === 'Enter') {
-            onSearchSubmit?.();
+    // What is in the search box. On the TV it becomes the search only when it
+    // is sent (see utils/searchDraft); elsewhere it is the search as typed.
+    const [searchText, setSearchText] = useState(searchQuery);
+    const searchInputRef = useRef<HTMLInputElement>(null);
+    // The search can change from outside the box (a category clears it, a
+    // link fills it in).
+    useEffect(() => setSearchText(searchQuery), [searchQuery]);
+
+    const handleSearchTyping = useCallback((text: string) => {
+        setSearchText(text);
+        const query = queryWhileTyping(text, isAndroid);
+        if (query !== null) onSearchChange?.(query);
+    }, [onSearchChange]);
+
+    const submitSearch = useCallback((text: string) => {
+        if (text !== searchQuery) onSearchChange?.(text);
+        onSearchSubmit?.();
+        // Sent from the TV: put the keyboard away so Down goes to the results.
+        const input = searchInputRef.current;
+        if (isAndroid && input && document.activeElement === input) closeTextField(input);
+    }, [searchQuery, onSearchChange, onSearchSubmit]);
+
+    // Enter in the box (OK, or the TV keyboard's Go/Search key when it sends
+    // Enter). The form's submit covers keyboards that submit instead; stopping
+    // Enter here keeps the two from both running.
+    const handleSearchKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
+        if (e.key === 'Enter' || e.keyCode === 13) {
+            e.preventDefault();
+            submitSearch(e.currentTarget.value);
         }
-    }, [onSearchSubmit]);
+    }, [submitSearch]);
 
     return (
         <>
@@ -632,26 +659,38 @@ export function VerticalSidebar({
             {/* Search Bar */}
             {onSearchChange && (
                 <div className="vertical-sidebar__search-container">
-                    <div className="vertical-sidebar__search">
+                    <form
+                        className="vertical-sidebar__search"
+                        role="search"
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            submitSearch(searchInputRef.current?.value ?? searchText);
+                        }}
+                    >
                         <SearchIcon />
                         <KeyboardSearchInput
                             placeholder={type === 'series' ? i18n.t('vod:searchSeries') : i18n.t('vod:searchMovies')}
                             label={type === 'series' ? i18n.t('vod:searchSeries') : i18n.t('vod:searchMovies')}
-                            value={searchQuery}
-                            onValueChange={onSearchChange}
-                            onSubmit={onSearchSubmit}
+                            value={searchText}
+                            onValueChange={handleSearchTyping}
+                            onSubmit={submitSearch}
                             onKeyDown={handleSearchKeyDown}
+                            inputRef={searchInputRef}
+                            enterKeyHint="search"
+                            // Once a search is sent, Down from the box goes to its results.
+                            data-tv-down={isAndroid && searchQuery.trim() ? '.vod-page__content .media-card' : undefined}
                         />
-                        {searchQuery && (
+                        {searchText && (
                             <button
+                                type="button"
                                 className="vertical-sidebar__search-clear"
-                                onClick={() => onSearchChange('')}
+                                onClick={() => handleSearchTyping('')}
                                 aria-label={i18n.t('vod:clearSearch')}
                             >
                                 <ClearIcon />
                             </button>
                         )}
-                    </div>
+                    </form>
                 </div>
             )}
 

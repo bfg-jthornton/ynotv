@@ -8,6 +8,7 @@ import './spatialNavigation.css';
 import { listen } from '@tauri-apps/api/event';
 import { jellyfinEmbedNav } from './jellyfin';
 import { isAndroid } from '../utils/platform';
+import { resolveSelectTarget } from './tvSelectTarget';
 
 /**
  * Android TV opens its on-screen keyboard as soon as a text box is focused,
@@ -32,6 +33,16 @@ function releaseTextField(el: HTMLElement): void {
   if (el.dataset.tvHeld !== '1') return;
   delete el.dataset.tvHeld;
   (el as HTMLInputElement).readOnly = false;
+}
+
+/**
+ * Close a text box the remote opened, back to highlighted: the on-screen
+ * keyboard goes away and the arrows navigate again (after a search is sent).
+ */
+export function closeTextField(el: HTMLElement): void {
+  if (typeof document === 'undefined') return;
+  el.blur();
+  applyTvFocus(el);
 }
 
 /** A text box the remote is on but has not opened for typing. */
@@ -1045,6 +1056,18 @@ export function moveSpatialFocus(dir: SpatialDir): boolean {
   // bounce seen at the virtualized boundary.
   if (pendingVirtualFocus) return true;
   const current = currentNavElement();
+
+  // An element can say where Down goes (a sent search box: into its results,
+  // which sit to the side of it).
+  const downTo = dir === 'down' ? current?.dataset.tvDown : undefined;
+  if (downTo) {
+    const target = Array.from(document.querySelectorAll<HTMLElement>(downTo)).find(isElementVisible);
+    if (target) {
+      applyTvFocus(target);
+      return true;
+    }
+  }
+
   const candidates = getFocusCandidates();
 
   if (!candidates.length) return false;
@@ -1645,60 +1668,8 @@ export function dispatchSpatialNav(action: SpatialDir | 'select' | 'back'): bool
         rowCb.click();
         return true;
       }
-      let actionable: HTMLElement = active;
-
-      // 1. If active is a sortable wrapper div, resolve to the inner button.
-      // Playlist and Local cards are excluded: they're DIVs containing buttons
-      // (Local's Refresh-metadata/Fix-match buttons sit INSIDE the poster
-      // wrap), but the card itself is the nav target — pressing OK opens the
-      // playlist / detail page, and the inner buttons are mouse-only.
-      if (
-        active.classList.contains('sortable-sidebar-item') ||
-        (active.tagName === 'DIV' &&
-          !active.classList.contains('playlist-card') &&
-          !active.classList.contains('local-card__poster-wrap') &&
-          !active.classList.contains('stremio-detail-stream-card') &&
-          !active.classList.contains('series-detail__episode-card') &&
-          !active.classList.contains('lgm-card') &&
-          active.querySelector('button.category-item, button.category-folder-header, button'))
-      ) {
-        const innerBtn = active.querySelector<HTMLElement>(
-          'button.category-item, button.category-folder-header, button:not(.favorite-btn):not(.fav-btn):not([aria-label*="favorite" i]), a, input'
-        );
-        if (innerBtn) {
-          actionable = innerBtn;
-        }
-      }
-      // 2. Direct interactive elements (buttons, inputs, links, and direct row containers)
-      else if (
-        active.tagName === 'BUTTON' ||
-        active.tagName === 'INPUT' ||
-        active.tagName === 'A' ||
-        active.classList.contains('guide-channel-info') ||
-        active.classList.contains('guide-channel-row') ||
-        active.classList.contains('channel-item') ||
-        active.classList.contains('movie-card') ||
-        active.classList.contains('series-card') ||
-        // A poster opens its page; its hover play icon is a mouse shortcut.
-        active.classList.contains('media-card') ||
-        active.classList.contains('sports-card') ||
-        active.classList.contains('program-block') ||
-        active.classList.contains('playlist-card') ||
-        active.classList.contains('local-card__poster-wrap') ||
-        active.classList.contains('stremio-detail-stream-card') ||
-        active.classList.contains('series-detail__episode-card') ||
-        active.classList.contains('lgm-card')
-      ) {
-        actionable = active;
-      } else {
-        // Fallback for wrapper containers: find primary actionable child (strictly excluding favorite buttons)
-        const innerBtn = active.querySelector<HTMLElement>(
-          'button:not(.favorite-btn):not(.fav-btn):not([aria-label*="favorite" i]), a, input, [role="button"]:not(.favorite-btn)'
-        );
-        if (innerBtn) {
-          actionable = innerBtn;
-        }
-      }
+      // Cards open themselves; wrappers resolve to their main inner button.
+      const actionable = resolveSelectTarget(active);
 
       // Count open modals BEFORE the click so the modal-focus transfer below
       // only runs when this selection actually OPENED a new modal (Game Detail

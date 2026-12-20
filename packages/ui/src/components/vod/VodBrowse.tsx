@@ -175,7 +175,8 @@ export function VodBrowse({
   const vodShowSourceBadge = useSettingsStore((s) => s.vodShowSourceBadge);
   const sourceNameMap = useSourceNameMap();
 
-  const debouncedSearch = useDebouncedValue(search, 300);
+  // The wait is for typing; on the TV the search only changes when it is sent.
+  const debouncedSearch = useDebouncedValue(search, isAndroid ? 0 : 300);
 
   const { syncing: lazyLoading, progress, message, completed, hasCache } = useLazyStalkerLoader(
     type === 'movies' ? 'movies' : 'series',

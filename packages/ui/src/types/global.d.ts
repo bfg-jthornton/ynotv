@@ -11,6 +11,9 @@ declare global {
         readonly VITE_SIMKL_CLIENT_ID?: string;
     }
 
+    /** Hash of the database set-up source, stamped by vite.config.ts. */
+    const __DB_SCHEMA_SOURCE_HASH__: string | undefined;
+
     interface ImportMeta {
         readonly env: ImportMetaEnv;
         /** Vite: lazy module loaders keyed by path. */

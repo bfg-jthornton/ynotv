@@ -612,7 +612,12 @@ class YnotvDatabase extends SqliteDatabase {
     // The table and index count guards against objects dropped since (a bulk
     // guide load drops the programs indexes and adds them back afterwards; a
     // start after it was cut short must put them back).
-    const fingerprint = schemaFingerprint(this.applySchema.toString());
+    // The build stamps a hash of applySchema's source (vite.config.ts); without
+    // it (tests, dev) the function's own text stands in.
+    const fingerprint =
+      typeof __DB_SCHEMA_SOURCE_HASH__ === 'string'
+        ? `src:${__DB_SCHEMA_SOURCE_HASH__}`
+        : schemaFingerprint(this.applySchema.toString());
     const saved = await readSchemaFingerprint(db);
     const [savedCode, savedObjects] = (saved ?? '').split('|');
     if (savedCode === fingerprint && (await countSchemaObjects(db)) >= Number(savedObjects)) {

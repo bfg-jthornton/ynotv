@@ -50,6 +50,19 @@ export interface XtreamAuthResponse {
   server_info: XtreamServerInfo;
 }
 
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/**
+ * "August 18, 2026, 12:00 AM" in local time, as toLocaleString('en-US') wrote
+ * it. Written by hand: the first Intl date format of a session took about
+ * 0.25 s on a 2015 Android TV, in the middle of every playlist sync.
+ */
+export function formatExpiry(date: Date): string {
+  const h = date.getHours();
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  return `${MONTHS[date.getMonth()]} ${date.getDate()}, ${date.getFullYear()}, ${h % 12 || 12}:${minutes} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
 export class XtreamClient {
   private config: XtreamConfig;
   private sourceId: string;
@@ -279,16 +292,8 @@ export class XtreamClient {
         if (!isNaN(timestamp)) {
           const date = new Date(timestamp * 1000); // Convert seconds to milliseconds
 
-          // Format to match Stalker style: "August 18, 2026, 12:00 am"
-          const options: Intl.DateTimeFormatOptions = {
-            month: 'long',
-            day: 'numeric',
-            year: 'numeric',
-            hour: 'numeric',
-            minute: '2-digit',
-            hour12: true
-          };
-          formattedExpiry = date.toLocaleString('en-US', options);
+          // Format to match Stalker style: "August 18, 2026, 12:00 AM"
+          formattedExpiry = formatExpiry(date);
         }
       }
 

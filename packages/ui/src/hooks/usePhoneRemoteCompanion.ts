@@ -237,7 +237,16 @@ export interface CategoryTree {
   source_groups: SourceGroupItem[];
 }
 
+/**
+ * Phones connected right now. A phone that connects is sent the whole state
+ * (sendInitialStateSnapshot), so nothing is broadcast while none is: building
+ * the category tree for nobody cost about 0.4 s at every launch and data
+ * change on a 2015 Android TV.
+ */
+let connectedRemoteClients = 0;
+
 function broadcastToRemote(data: Record<string, any>) {
+  if (connectedRemoteClients === 0) return;
   invoke('remote_ws_broadcast', { payload: JSON.stringify(data) }).catch(() => {});
 }
 
@@ -705,7 +714,7 @@ export function usePhoneRemoteCompanion({
 
   // Push category tree when categories update
   useEffect(() => {
-    if (categories.length > 0) {
+    if (categories.length > 0 && connectedRemoteClients > 0) {
       buildCategoryTree(categories).then((tree) => {
         broadcastToRemote({
           type: 'categoryTree',
@@ -795,10 +804,12 @@ export function usePhoneRemoteCompanion({
         unlistenClient = await listen<any>('remote://client', (event) => {
           if (event.payload?.event === 'connected') {
             clientCountRef.current += 1;
+            connectedRemoteClients += 1;
             setIsRemoteClientConnected(true);
             sendInitialStateSnapshot();
           } else if (event.payload?.event === 'disconnected') {
             clientCountRef.current = Math.max(0, clientCountRef.current - 1);
+            connectedRemoteClients = Math.max(0, connectedRemoteClients - 1);
             setIsRemoteClientConnected(clientCountRef.current > 0);
           }
         });

@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { InstalledAddon, StremioManifest, StremioCatalogResponse, StremioMeta, StremioStream, StremioSubtitle } from '../types/stremio';
 import i18n, { translateNativeError } from '../i18n';
+import { isAndroid } from '../utils/platform';
 import { addonSubError, addonSubLangSummary, addonSubLog, addonSubPreview } from './addonSubtitleLog';
 
 function encodeAddonPathSegment(val: string): string {
@@ -24,6 +25,19 @@ export function clearCatalogCache() {
 
 async function fetchJson(url: string): Promise<any> {
   const proxy = window.fetchProxy;
+  // Android TV: fetch directly first. Add-ons must allow browser requests
+  // (CORS), and the native proxy hands a body back to the page in small pieces,
+  // one round trip each: a 590 KB Cinemeta list took about 550 of them, and
+  // the startup's catalogs held up everything else for over 30 seconds. The
+  // proxy is still the fallback for an add-on that refuses browser requests.
+  if (isAndroid) {
+    try {
+      const res = await fetch(url, { headers: { Accept: 'application/json' } });
+      if (res.ok) return await res.json();
+    } catch {
+      // Blocked or unreachable from the page: try the proxy below.
+    }
+  }
   if (proxy?.fetch) {
     const res = await proxy.fetch(url, { method: 'GET', headers: { 'Accept': 'application/json' } });
     if (res.error) throw new Error(translateNativeError(res.error) || res.error);

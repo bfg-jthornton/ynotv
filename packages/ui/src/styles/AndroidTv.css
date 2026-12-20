@@ -393,3 +393,25 @@ html.platform-android .movie-card__title,
 html.platform-android .series-card__title {
   font-size: 16px !important;
 }
+
+/* --------------------------------------------------------------------------
+   Guide (#26): browsing is silent. With nothing previewing there is no
+   preview box, and the programme details take the whole top of the guide.
+   -------------------------------------------------------------------------- */
+html.platform-android .guide-panel.tv-guide-silent .guide-preview-pane {
+  display: none !important;
+}
+
+html.platform-android .guide-panel.tv-guide-silent .guide-info-pane {
+  flex: 1 1 auto !important;
+  width: 100% !important;
+  max-width: none !important;
+  left: 0 !important;
+}
+
+html.platform-android .guide-panel.tv-guide-silent .guide-program-description {
+  font-size: 18px !important;
+  line-height: 1.4 !important;
+  -webkit-line-clamp: 5 !important;
+  max-height: none !important;
+}

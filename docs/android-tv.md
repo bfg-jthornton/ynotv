@@ -140,6 +140,10 @@ between them means uninstalling, which erases the app's data.
   guide on the playlist's news category for the TV's region.
 * Home shows the next episode of what you're watching, your favourite series,
   and the top 25 trending series and movies that the playlist carries.
+* The guide opens silent: anything playing stops, and the top of the guide
+  shows what is on the highlighted channel. OK on a channel previews it, a
+  second OK watches it full screen, and an arrow press or Back ends the
+  preview. Back from full-screen live TV returns to the guide.
 * Holding OK on a guide channel adds it to Favorites or removes it.
 * Stop ends what's playing, live or on demand.
 * Back closes the frontmost dialog or menu first, then returns to the previous

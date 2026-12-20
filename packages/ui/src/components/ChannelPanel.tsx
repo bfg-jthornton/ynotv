@@ -2538,6 +2538,8 @@ export function ChannelPanel({
   const virtuosoRef = useRef<VirtualListHandle>(null);
   const visibleRangeRef = useRef({ startIndex: 0, endIndex: 0 });
   const blockAutoScrollRef = useRef(false);
+  const filteredChannelsRef = useRef(filteredChannels);
+  filteredChannelsRef.current = filteredChannels;
   // Track last channel click for double-click detection to close LiveTV
   const lastChannelClickRef = useRef<{ streamId: string; timestamp: number } | null>(null);
   const DOUBLE_CLICK_MS = 500;
@@ -2649,6 +2651,38 @@ export function ChannelPanel({
       });
     }
   }, [selectedChannel?.stream_id, highlightChannel?.stream_id, filteredChannels.length, isSearchMode, isWatchlistMode, visible, epgThreeColumn]);
+
+  // TV: the info pane follows the highlighted row while browsing, so the
+  // space the hidden preview leaves shows what is on. A short pause keeps
+  // quick moves from re-rendering the pane at every row.
+  useEffect(() => {
+    if (!isAndroid || !visible) return;
+    const root = gridContainerRef.current;
+    if (!root) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onFocus = (e: FocusEvent) => {
+      const target = e.target as HTMLElement | null;
+      const row = target?.closest?.('.guide-channel-row');
+      const streamId = row?.querySelector<HTMLElement>('[data-stream-id]')?.dataset.streamId;
+      if (!streamId) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const channel = filteredChannelsRef.current.find((c) => c.stream_id === streamId);
+        if (!channel) return;
+        setSelectedChannel((prev) => {
+          if (prev?.stream_id === channel.stream_id) return prev;
+          // The remote already scrolled the row into view.
+          blockAutoScrollRef.current = true;
+          return channel;
+        });
+      }, 150);
+    };
+    root.addEventListener('focusin', onFocus);
+    return () => {
+      clearTimeout(timer);
+      root.removeEventListener('focusin', onFocus);
+    };
+  }, [visible]);
 
   // Update last channel ID when selected channel changes
   useEffect(() => {
@@ -3229,11 +3263,8 @@ export function ChannelPanel({
       <div
         className="guide-preview-video"
         ref={previewRef}
-        // TV remote: the picture is a stop of its own (Up from the guide
-        // reaches it) and OK on it watches full screen.
-        tabIndex={isAndroid ? 0 : undefined}
-        role={isAndroid ? 'button' : undefined}
-        aria-label={isAndroid ? t('fullscreen') : undefined}
+        // TV: the picture is not a remote stop. Any arrow ends the preview,
+        // and a second OK on the channel watches it full screen.
         onClick={isAndroid ? () => onClose() : undefined}
         onDoubleClick={() => {
           // Double-click to close the guide panel (fullscreen video)
@@ -3669,7 +3700,7 @@ export function ChannelPanel({
   return (
     <div
       ref={gridContainerRef}
-      className={`guide-panel ${visible ? 'visible' : 'hidden'} ${categoryStripOpen ? 'with-categories' : ''} ${guideTransparent ? 'guide-transparent-mode' : ''} ${epgThreeColumn ? 'alt-view-active' : ''} ${isThreeColumnRow ? 'alt-row-layout' : ''}`}
+      className={`guide-panel ${visible ? 'visible' : 'hidden'} ${categoryStripOpen ? 'with-categories' : ''} ${guideTransparent ? 'guide-transparent-mode' : ''} ${epgThreeColumn ? 'alt-view-active' : ''} ${isThreeColumnRow ? 'alt-row-layout' : ''} ${isAndroid && !currentChannel ? 'tv-guide-silent' : ''}`}
     >
       {/* Top Section: Preview & Info — hidden in transparent guide mode */}
       {!guideTransparent && (

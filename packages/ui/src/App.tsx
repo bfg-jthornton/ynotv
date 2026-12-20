@@ -2124,6 +2124,34 @@ function useTmdbPresencePoster(
     return () => clearTimeout(t);
   }, [activeView, currentChannel, vodInfo, isRestoring, error, setActiveView]);
 
+  // TV guide (#26): the guide opens silent. Arriving from anything playing
+  // (full-screen live TV, a film) stops it; one OK on a channel previews it,
+  // and an arrow press or Back ends the preview (see onNavView 'back').
+  const prevViewForGuideRef = useRef(activeView);
+  useEffect(() => {
+    const prev = prevViewForGuideRef.current;
+    prevViewForGuideRef.current = activeView;
+    if (!isAndroid || activeView !== 'guide' || prev === 'guide') return;
+    if (currentChannel || vodInfo) void handleStopRaw();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeView]);
+
+  const previewingInGuide = isAndroid && activeView === 'guide' && !!currentChannel;
+  const stopRawRef = useRef(handleStopRaw);
+  stopRawRef.current = handleStopRaw;
+  useEffect(() => {
+    if (!previewingInGuide) return;
+    // Capture phase: the preview is released before spatial navigation moves
+    // the highlight, and the press still moves it once.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown' && e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      if (getActiveModal()) return;
+      void stopRawRef.current();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [previewingInGuide]);
+
   const returnToVodSeries = useCallback(async (info: import('./types/media').VodPlayInfo, completedDuration?: number) => {
     const series = info.seriesId ? await db.vodSeries.get(info.seriesId) : undefined;
     await handleStop(undefined, completedDuration);
@@ -5314,6 +5342,7 @@ function useTmdbPresencePoster(
     playing,
     vodInfo,
     handleStop,
+    handleStopRaw,
     categoriesOpen,
     categoriesHidden,
     guideTransparent,
@@ -5353,6 +5382,7 @@ function useTmdbPresencePoster(
     playing,
     vodInfo,
     handleStop,
+    handleStopRaw,
     categoriesOpen,
     categoriesHidden,
     categoriesHiddenTransparent,
@@ -5607,6 +5637,9 @@ function useTmdbPresencePoster(
             if (isTrans) {
               setTrans(false);
               setCats(!catHidden);
+            } else if (isAndroid && remoteRefs.current.currentChannel) {
+              // TV: Back ends a channel preview and stays on that row.
+              void remoteRefs.current.handleStopRaw?.();
             } else if (tvNothingBehind) {
               setView('home');
               setCats(false);
@@ -5623,6 +5656,10 @@ function useTmdbPresencePoster(
               setCats(false);
             } else if (curVod) {
               void remoteRefs.current.handleStop?.();
+            } else if (curView === 'none' && remoteRefs.current.currentChannel) {
+              // Full-screen live TV goes back to the guide (which stops it).
+              setView('guide');
+              setTimeout(() => focusViewOnOpen(), 120);
             } else {
               tvPromptExit();
             }

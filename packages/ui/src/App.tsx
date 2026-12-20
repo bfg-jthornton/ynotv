@@ -8346,29 +8346,38 @@ function useTmdbPresencePoster(
       )}
 
       {/* Update Modal */}
+      {/* Mounted only while open, so its code loads when first opened. */}
+      {updateModalOpen && (
       <Suspense fallback={null}>
-      <UpdateModal
-        isOpen={updateModalOpen}
-        onClose={() => setUpdateModalOpen(false)}
-      />
-      </Suspense>
+        <UpdateModal
+          isOpen={updateModalOpen}
+          onClose={() => setUpdateModalOpen(false)}
+        />
+        </Suspense>
+      )}
 
       {/* What's New Modal */}
+      {/* Mounted only while open, so its code loads when first opened. */}
+      {whatsNewModalOpen && (
       <Suspense fallback={null}>
-      <WhatsNewModal
-        isOpen={whatsNewModalOpen}
-        onClose={() => setWhatsNewModalOpen(false)}
-        version={appVersion}
-      />
-      </Suspense>
+        <WhatsNewModal
+          isOpen={whatsNewModalOpen}
+          onClose={() => setWhatsNewModalOpen(false)}
+          version={appVersion}
+        />
+        </Suspense>
+      )}
       {/* Keyboard Shortcuts Modal Overlay */}
+      {/* Mounted only while open, so its code loads when first opened. */}
+      {showShortcutsOverlay && (
       <Suspense fallback={null}>
-      <KeyboardShortcutsModal
-        isOpen={showShortcutsOverlay}
-        onClose={() => setShowShortcutsOverlay(false)}
-        shortcuts={shortcuts}
-      />
-      </Suspense>
+        <KeyboardShortcutsModal
+          isOpen={showShortcutsOverlay}
+          onClose={() => setShowShortcutsOverlay(false)}
+          shortcuts={shortcuts}
+        />
+        </Suspense>
+      )}
       {/* Source Selector Modal when episode selected from PlaybackDetailsModal */}
       {sourcePickerParams && (
         <SourcePickerModal

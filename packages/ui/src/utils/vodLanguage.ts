@@ -54,9 +54,27 @@ const GROUP_TAGS: Record<string, 'exYu' | 'latino' | 'indian' | 'indianEnglish' 
 /** Tags that say nothing about the language. */
 const NOT_LANGUAGE = new Set(['4K', '8K', 'TOP', 'SPT', 'VIP', 'HD', 'FHD', 'UHD', 'NEW']);
 
+/**
+ * English names of the languages playlists tag most. Creating an
+ * Intl.DisplayNames took about 0.2 s on a 2015 Android TV, in the middle of
+ * Home's first cards, so an English UI names these without it.
+ */
+const ENGLISH_NAMES: Record<string, string> = {
+  en: 'English', es: 'Spanish', de: 'German', fr: 'French', it: 'Italian', pt: 'Portuguese',
+  nl: 'Dutch', pl: 'Polish', tr: 'Turkish', ar: 'Arabic', ru: 'Russian', uk: 'Ukrainian',
+  el: 'Greek', sq: 'Albanian', sr: 'Serbian', hr: 'Croatian', bs: 'Bosnian', mk: 'Macedonian',
+  bg: 'Bulgarian', ro: 'Romanian', hu: 'Hungarian', cs: 'Czech', sk: 'Slovak', sl: 'Slovenian',
+  da: 'Danish', sv: 'Swedish', no: 'Norwegian', fi: 'Finnish', is: 'Icelandic', fa: 'Persian',
+  he: 'Hebrew', hi: 'Hindi', ur: 'Urdu', bn: 'Bangla', pa: 'Punjabi', ta: 'Tamil', te: 'Telugu',
+  ml: 'Malayalam', kn: 'Kannada', mr: 'Marathi', gu: 'Gujarati', so: 'Somali', zh: 'Chinese',
+  ja: 'Japanese', ko: 'Korean', vi: 'Vietnamese', th: 'Thai', id: 'Indonesian', ms: 'Malay',
+  tl: 'Tagalog', ku: 'Kurdish', az: 'Azerbaijani', ka: 'Georgian', hy: 'Armenian',
+};
+
 let displayNames: Intl.DisplayNames | null | undefined;
 
 function languageName(code: string): string | null {
+  if ((i18n.language || 'en').startsWith('en') && ENGLISH_NAMES[code]) return ENGLISH_NAMES[code];
   if (displayNames === undefined) {
     try {
       displayNames = new Intl.DisplayNames([i18n.language || navigator.language || 'en'], { type: 'language' });

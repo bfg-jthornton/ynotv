@@ -210,6 +210,9 @@ fn spawn_status_monitor<R: Runtime>(
         // player command (load, play, seek...) restores the fast rate at once.
         let mut player_empty = false;
         let mut idle_ticks: u32 = 0;
+        // The last status sent while empty: an unchanged one isn't sent again,
+        // so an idle app doesn't wake the page (and re-render it) every second.
+        let mut last_idle_status: Option<String> = None;
 
         while monitor_generation.load(Ordering::SeqCst) == generation {
             tokio::time::sleep(Duration::from_millis(250)).await;
@@ -329,6 +332,15 @@ fn spawn_status_monitor<R: Runtime>(
                 video_format: snapshot.video_format,
                 video_track_id,
             };
+            if player_empty {
+                let encoded = serde_json::to_string(&status).ok();
+                if encoded.is_some() && encoded == last_idle_status {
+                    continue;
+                }
+                last_idle_status = encoded;
+            } else {
+                last_idle_status = None;
+            }
             let _ = app.emit("mpv-status", status);
         }
     });

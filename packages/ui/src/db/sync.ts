@@ -2272,10 +2272,33 @@ function applyNativeRemovalEvents(result: NativePlaylistSyncResult): void {
   }
 }
 
+/** app_kv key holding the last sync summaries (newest first), for checking a TV without debug logs. */
+export const SYNC_SUMMARIES_KEY = 'sync.lastSummaries';
+const SYNC_SUMMARIES_KEPT = 20;
+
 function logSyncSummary(summary: SyncSummary): void {
   const line = formatSyncSummary(summary);
   console.log(line);
   debugLog(line, 'sync');
+  // Release builds strip console output, so the summaries are also kept in the
+  // database: `SELECT value FROM app_kv WHERE key = 'sync.lastSummaries'`.
+  void (async () => {
+    try {
+      const dbInstance = await (db as any).dbPromise;
+      const rows = (await dbInstance.select('SELECT value FROM app_kv WHERE key = $1', [SYNC_SUMMARIES_KEY])) as { value: string }[];
+      let kept: string[] = [];
+      try {
+        const parsed = JSON.parse(rows[0]?.value ?? '[]');
+        if (Array.isArray(parsed)) kept = parsed;
+      } catch {
+        /* start a new list */
+      }
+      kept = [`${new Date().toISOString()} ${line}`, ...kept].slice(0, SYNC_SUMMARIES_KEPT);
+      await dbInstance.execute('INSERT OR REPLACE INTO app_kv (key, value) VALUES ($1, $2)', [SYNC_SUMMARIES_KEY, JSON.stringify(kept)]);
+    } catch {
+      /* bookkeeping only */
+    }
+  })();
 }
 
 /**

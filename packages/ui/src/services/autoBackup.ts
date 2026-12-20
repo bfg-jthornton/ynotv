@@ -5,9 +5,16 @@ import { openPath, revealItemInDir } from '@tauri-apps/plugin-opener';
 import { exportAllDataToPath } from '../utils/exportImport';
 import { useUIStore } from '../stores/uiStore';
 import { useSettingsStore } from '../stores/settingsStore';
+import { isAndroid } from '../utils/platform';
 
 const BACKUP_DIR = 'backups';
 const BACKUP_PREFIX = 'ynotv-backup-';
+/** A TV keeps one backup in the app's own folder, replaced each time: it holds
+ *  settings and personal data to restore, not a history of copies. */
+const TV_BACKUP_FILE = 'ynotv-backup.json';
+/** A TV waits this long after launch before a due backup, so it never competes
+ *  with the channel and guide loading that follows a launch. */
+const TV_BACKUP_LAUNCH_DELAY_MS = 10 * 60 * 1000;
 const LAST_BACKUP_KEY = 'ynotv:lastAutoBackupAt';
 // Seeded once on first launch so a fresh install waits a full interval before
 // its first backup instead of backing up an empty database at startup.
@@ -111,7 +118,7 @@ export async function listBackups(dir: string): Promise<string[]> {
         await mkdir(dir, { recursive: true }).catch(() => {});
         const entries = await readDir(dir);
         return entries
-            .filter((e) => e.isFile && e.name.startsWith(BACKUP_PREFIX) && e.name.endsWith('.json'))
+            .filter((e) => e.isFile && (e.name === TV_BACKUP_FILE || (e.name.startsWith(BACKUP_PREFIX) && e.name.endsWith('.json'))))
             .map((e) => e.name)
             .sort();
     } catch (e) {
@@ -143,7 +150,7 @@ export async function runAutoBackupNow(): Promise<{ success: boolean; filePath?:
     try {
         const dir = await getBackupDirPath();
         await mkdir(dir, { recursive: true }).catch(() => {});
-        const fileName = `${BACKUP_PREFIX}${formatTimestamp()}.json`;
+        const fileName = isAndroid ? TV_BACKUP_FILE : `${BACKUP_PREFIX}${formatTimestamp()}.json`;
         const fullPath = await join(dir, fileName);
 
         const result = await exportAllDataToPath(fullPath);
@@ -155,8 +162,10 @@ export async function runAutoBackupNow(): Promise<{ success: boolean; filePath?:
             // Non-fatal: last-backup timestamp is only used for scheduling.
         }
 
-        const settings = readAutoBackupSettings();
-        await pruneBackups(dir, settings.maxBackups);
+        if (!isAndroid) {
+            const settings = readAutoBackupSettings();
+            await pruneBackups(dir, settings.maxBackups);
+        }
         return { success: true, filePath: fullPath };
     } catch (e) {
         return { success: false, error: e instanceof Error ? e.message : String(e) };
@@ -243,7 +252,8 @@ async function scheduleNext(): Promise<void> {
     const last = getLastBackupAt() ?? getInstallTime();
     const due = !last || Date.now() - last >= intervalMs;
     // Give the app a few seconds to settle before the very first backup.
-    const delay = due ? 5000 : Math.max(1000, intervalMs - (Date.now() - last));
+    let delay = due ? 5000 : Math.max(1000, intervalMs - (Date.now() - last));
+    if (isAndroid) delay = Math.max(delay, TV_BACKUP_LAUNCH_DELAY_MS - (performance.now() | 0));
 
     schedulerTimer = setTimeout(async () => {
         await waitForSyncIdle();

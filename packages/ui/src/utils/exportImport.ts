@@ -283,8 +283,16 @@ async function buildExportData(): Promise<ExportData> {
         // localStorage).
         await Promise.all([stremioWatchKvReady, stremioLibraryKvReady]);
 
-        // 2. Get Favorites from DB
-        const allChannels = await db.channels.toArray();
+        // 2. Get Favorites from DB. Only channels a person has changed (favourite,
+        // hidden, renamed) are read: the whole table can be tens of thousands of
+        // rows, which takes seconds to move into the page and queues every other
+        // query behind it (a TV playlist has 22,000+).
+        const allChannels = await db.query<StoredChannel>(
+            `SELECT stream_id, source_id, name, fav_order, is_favorite, enabled, alias FROM channels
+             WHERE is_favorite IN (1, '1', 'true')
+                OR enabled IN (0, '0', 'false')
+                OR (alias IS NOT NULL AND TRIM(alias) != '')`
+        );
         const favorites = allChannels.filter(ch => normalizeBoolean(ch.is_favorite));
         const favoriteData = favorites.map(ch => ({
             streamId: ch.stream_id,

@@ -53,7 +53,8 @@ Feature gates are in `packages/ui/src/utils/platform.ts`.
 | mpv tuning (engine, decoding, profiles, HDR, audio filters) | ✅ | ❌ | The TV plays through ExoPlayer |
 | Stream details (resolution, fps, bitrate) and the resolution filter | ✅ | ❌ | Needs libmpv or ffmpeg |
 | Guide editing tools (Manage Channels, EPG Shift, EPG Editor, Playlist Editor, Failover Group, Stream Probe) | ✅ | ❌ | Desktop editing tools |
-| Folder access (local library, backup folder, logs) | ✅ | ❌ | No file access on the TV |
+| Automatic backup of settings and personal data | ✅ dated files, kept per setting | ✅ one file in the app's folder, replaced each time | The TV backup is for restoring settings, not a history; it waits 10 minutes after a launch |
+| Folder access (local library, choosing a backup folder, logs) | ✅ | ❌ | No file access on the TV |
 | In-app updater | ✅ | ❌ | Install a new APK instead |
 | Google Cast button | ✅ | ❌ | The TV is the screen |
 | Send to TV (planned, #23) | ✅ sender | ✅ receiver | |

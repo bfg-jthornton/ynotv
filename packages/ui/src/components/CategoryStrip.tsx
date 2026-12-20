@@ -28,7 +28,7 @@ import { LogoEditorModal } from './LogoEditorModal';
 import { clearRecentChannels } from '../utils/recentChannels';
 import { useCategorySortOrder, useIncludeAllChannelsToPlaylist, useSidebarDragHotkey } from '../stores/uiStore';
 import { setCategorySortCustomized } from '../utils/categorySortOverrides';
-import { buildSidebarRows, computeStickyOverlay, resolveOwnerDragState, ownerOfRow, type SidebarRow, type LinkRow, type FolderHeaderRow, type SpecialRow } from '../utils/sidebarRowModel';
+import { buildSidebarRows, computeStickyOverlay, openGroupHeaderIndex, resolveOwnerDragState, ownerOfRow, type SidebarRow, type LinkRow, type FolderHeaderRow, type SpecialRow } from '../utils/sidebarRowModel';
 import { compareSidebarFolder } from '../utils/categorySortRules';
 import {
   DndContext,
@@ -51,6 +51,7 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { VirtualList, type VirtualListHandle, type VirtualListItemMeasurement } from './common/VirtualList';
+import { applyTvFocus, TV_NAV_EVENT, type TvNavDetail } from '../services/spatialNavigation';
 import './CategoryStrip.css';
 
 function SortableSidebarItem({ id, children, disabled, className = '', stickyStyle, dropIndicator = null }: { id: string; children: React.ReactNode; disabled?: boolean; className?: string; stickyStyle?: React.CSSProperties; dropIndicator?: 'above' | 'below' | null }) {
@@ -956,6 +957,8 @@ interface VirtualizedSidebarContentProps {
   onSourceContextMenu: (e: React.MouseEvent, sourceId: string, sourceName: string) => void;
   setEditingPlaylist: (playlist: { id: string; name: string } | null) => void;
   scrollRef: React.RefObject<HTMLElement | null>;
+  /** A search is open: every group shows, so none can be closed. */
+  searching: boolean;
   // dnd-kit wiring (Slice 4, pointer-only, hotkey-gated like the legacy path).
   isDragActive: boolean;
   activeDragId: string | null;
@@ -1040,6 +1043,7 @@ function VirtualizedSidebarContent({
   onSourceContextMenu,
   setEditingPlaylist,
   scrollRef,
+  searching,
   isDragActive,
   activeDragId,
   overDragId,
@@ -1128,6 +1132,44 @@ function VirtualizedSidebarContent({
     pendingScrollRef.current = false;
     vlistRef.current?.scrollToIndex({ index: idx, align: 'auto', behavior: 'auto' });
   }, [visible, selectedCategoryId, rows]);
+
+  // Left on the remote closes the open group before focus leaves the list: a
+  // category closes its folder, or its source or playlist; an open heading
+  // closes itself. The highlight moves to the heading that closed.
+  const leftNavRef = useRef({ rows, searching, toggleSource, togglePlaylist, toggleFolder });
+  leftNavRef.current = { rows, searching, toggleSource, togglePlaylist, toggleFolder };
+  useEffect(() => {
+    const root = scrollRef.current;
+    if (!root) return;
+    const onNav = (e: Event) => {
+      const { rows, searching, toggleSource, togglePlaylist, toggleFolder } = leftNavRef.current;
+      if ((e as CustomEvent<TvNavDetail>).detail.dir !== 'left' || searching) return;
+      const target = e.target as HTMLElement;
+      // A heading stuck to the top of the list is a copy outside the rows.
+      const stuckKey = target.closest<HTMLElement>('.virtualized-pin-row')?.dataset.rowKey;
+      const slot = target.closest<HTMLElement>('.virtual-list__row')?.dataset.index;
+      const index = stuckKey !== undefined ? rows.findIndex((r) => r.key === stuckKey) : slot !== undefined ? Number(slot) : -1;
+      const headerIndex = openGroupHeaderIndex(rows, index);
+      if (headerIndex < 0) return;
+      e.preventDefault();
+      const header = rows[headerIndex];
+      if (header.type === 'source') toggleSource(header.sourceId);
+      else if (header.type === 'playlist') togglePlaylist(header.playlistId);
+      else if (header.type === 'folder') toggleFolder(header.folderId);
+      vlistRef.current?.scrollToIndex({ index: headerIndex, align: 'auto', behavior: 'auto' });
+      // The rows re-render after closing: focus the heading once they have.
+      let frames = 0;
+      const focusHeader = () => {
+        const stuck = [...root.querySelectorAll<HTMLElement>('.virtualized-pin-row')].find((el) => el.dataset.rowKey === header.key);
+        const button = (stuck ?? root.querySelector<HTMLElement>(`.virtual-list__row[data-index="${headerIndex}"]`))?.querySelector<HTMLElement>('button');
+        if (button && document.activeElement !== button) applyTvFocus(button);
+        if (++frames < 6) requestAnimationFrame(focusHeader);
+      };
+      requestAnimationFrame(focusHeader);
+    };
+    root.addEventListener(TV_NAV_EVENT, onNav);
+    return () => root.removeEventListener(TV_NAV_EVENT, onNav);
+  }, [scrollRef]);
 
   const renderRow = (row: SidebarRow) => {
     switch (row.type) {
@@ -1502,6 +1544,7 @@ function VirtualizedSidebarContent({
                 <div
                   key={row.key}
                   className="virtualized-pin-row"
+                  data-row-key={row.key}
                   style={{ position: 'absolute', left: 0, right: 0, top: `${top}px`, zIndex }}
                 >
                   {row.type === 'category' || row.type === 'link' ? (
@@ -1667,6 +1710,28 @@ export const CategoryStrip = memo(function CategoryStrip({ selectedCategoryId, o
 
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
+
+  // Left closes the open group first in the fallback (non-virtualized) list
+  // too; VirtualizedSidebarContent does this for the normal one.
+  const searchingRef = useRef(false);
+  searchingRef.current = searchQuery.trim().length > 0;
+  useEffect(() => {
+    const root = scrollContainerRef.current;
+    if (!root || virtualizedSidebar) return;
+    const onNav = (e: Event) => {
+      if ((e as CustomEvent<TvNavDetail>).detail.dir !== 'left' || searchingRef.current) return;
+      const group = (e.target as HTMLElement).closest<HTMLElement>('.category-folder-group.is-expanded, .category-source-group.is-expanded');
+      const header = group?.querySelector<HTMLElement>('.category-folder-header, .category-source-header');
+      if (!group || !root.contains(group) || !header) return;
+      e.preventDefault();
+      header.click();
+      requestAnimationFrame(() => {
+        if (header.isConnected) applyTvFocus(header);
+      });
+    };
+    root.addEventListener(TV_NAV_EVENT, onNav);
+    return () => root.removeEventListener(TV_NAV_EVENT, onNav);
+  }, [virtualizedSidebar]);
 
   const filteredGroupedCategories = useMemo(() => {
     if (!searchQuery.trim()) {
@@ -2952,6 +3017,7 @@ export const CategoryStrip = memo(function CategoryStrip({ selectedCategoryId, o
             onSourceContextMenu={handleSourceContextMenu}
             setEditingPlaylist={setEditingPlaylist}
             scrollRef={scrollContainerRef}
+            searching={searchQuery.trim().length > 0}
             isDragActive={isDragActive}
             activeDragId={activeDragId}
             overDragId={overDragId}

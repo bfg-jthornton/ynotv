@@ -152,6 +152,9 @@ between them means uninstalling, which erases the app's data.
   second OK watches it full screen, and an arrow press or Back ends the
   preview. Back from full-screen live TV returns to the guide.
 * Holding OK on a guide channel adds it to Favorites or removes it.
+* In the Live TV category list, Left first closes the open group the
+  highlight is in (a folder, then its playlist) and moves to its heading.
+  Once it's closed, Left leaves the list.
 * Movies and Series search runs when the search is sent (OK, or the
   keyboard's Go/Search key), not while typing. Down then goes to the results;
   OK on a result opens it, and holding OK adds it to Favorites or removes it.

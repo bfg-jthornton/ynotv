@@ -675,3 +675,26 @@ export function ownerOfRow(row: SidebarRow): string {
   if (row.type === 'special') return row.ownerId;
   return '';
 }
+
+const isHeader = (row: SidebarRow): row is SourceHeaderRow | PlaylistHeaderRow | FolderHeaderRow =>
+  row.type === 'source' || row.type === 'playlist' || row.type === 'folder';
+
+/**
+ * The open group a row sits in, as the index of its heading: an open heading
+ * is its own group; a category in an open folder belongs to the folder;
+ * anything else belongs to its source or playlist. -1 when that group is
+ * closed (nothing to close, so focus may leave the list).
+ */
+export function openGroupHeaderIndex(rows: SidebarRow[], index: number): number {
+  const row = rows[index];
+  if (!row) return -1;
+  if (isHeader(row) && row.expanded) return index;
+  if (row.type === 'source' || row.type === 'playlist') return -1;
+  const inFolder = (row.type === 'category' || row.type === 'link') && row.folderChild;
+  for (let i = index - 1; i >= 0; i--) {
+    const above = rows[i];
+    if (above.type === 'source' || above.type === 'playlist') return above.expanded ? i : -1;
+    if (inFolder && above.type === 'folder') return above.expanded ? i : -1;
+  }
+  return -1;
+}

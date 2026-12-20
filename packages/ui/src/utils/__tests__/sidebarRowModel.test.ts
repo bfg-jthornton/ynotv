@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildSidebarRows, computeStickyOverlay, isPinnableRow, resolveOwnerDragState, ownerOfRow, type SidebarRowsInput, type SidebarRow } from '../sidebarRowModel';
+import { buildSidebarRows, computeStickyOverlay, isPinnableRow, openGroupHeaderIndex, resolveOwnerDragState, ownerOfRow, type SidebarRowsInput, type SidebarRow } from '../sidebarRowModel';
 import type { CategoryFolder, CustomPlaylist, PlaylistCategoryLink } from '../../db';
 import type { CategoryWithCount, SourceWithCategories } from '../../hooks/useChannels';
 
@@ -732,5 +732,33 @@ describe('ownerOfRow', () => {
     expect(ownerOfRow(cat)).toBe('s1');
     expect(ownerOfRow(link)).toBe('p1');
     expect(ownerOfRow(src)).toBe('');
+  });
+});
+
+describe('openGroupHeaderIndex', () => {
+  const src = (expanded: boolean): SidebarRow => ({ type: 'source', key: 's', sourceId: 's1', name: 'S', count: 3, expanded });
+  const fold = (expanded: boolean): SidebarRow => ({ type: 'folder', key: 'f', ownerId: 's1', folderId: 'f1', name: 'F', count: 1, expanded, pinned: false });
+  const cat = (key: string, folderChild: boolean): SidebarRow => ({
+    type: 'category', key, sourceId: 's1', categoryId: key, name: key, count: 1, pinned: false, folderChild, folderId: folderChild ? 'f1' : null,
+  });
+
+  it('closes the source a category sits in', () => {
+    const rows = [src(true), cat('a', false), cat('b', false)];
+    expect(openGroupHeaderIndex(rows, 2)).toBe(0);
+  });
+
+  it('closes the folder first, then the source', () => {
+    const open = [src(true), fold(true), cat('a', true)];
+    expect(openGroupHeaderIndex(open, 2)).toBe(1);
+    expect(openGroupHeaderIndex(open, 1)).toBe(1);
+    const closedFolder = [src(true), fold(false), cat('b', false)];
+    expect(openGroupHeaderIndex(closedFolder, 1)).toBe(0);
+    expect(openGroupHeaderIndex(closedFolder, 2)).toBe(0);
+  });
+
+  it('has nothing to close on a closed source', () => {
+    expect(openGroupHeaderIndex([src(false)], 0)).toBe(-1);
+    expect(openGroupHeaderIndex([src(true)], 0)).toBe(0);
+    expect(openGroupHeaderIndex([src(true)], 5)).toBe(-1);
   });
 });

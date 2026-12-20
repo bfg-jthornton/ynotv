@@ -1049,6 +1049,12 @@ function currentNavElement(): HTMLElement | null {
   return last;
 }
 
+/** Sent to the focused element before the remote moves focus; cancel it to keep focus put. */
+export const TV_NAV_EVENT = 'ynotv:tv-nav';
+export interface TvNavDetail {
+  dir: SpatialDir;
+}
+
 export function moveSpatialFocus(dir: SpatialDir): boolean {
   // While Virtuoso is mounting the requested row, the old focused DOM node
   // can be recycled. Do not run lost-focus restoration against that stale
@@ -1056,6 +1062,13 @@ export function moveSpatialFocus(dir: SpatialDir): boolean {
   // bounce seen at the virtualized boundary.
   if (pendingVirtualFocus) return true;
   const current = currentNavElement();
+
+  // A list can handle a direction itself first (the Live TV category list
+  // closes an open group on Left) by cancelling this event.
+  if (current && current !== document.body) {
+    const nav = new CustomEvent<TvNavDetail>(TV_NAV_EVENT, { detail: { dir }, bubbles: true, cancelable: true });
+    if (!current.dispatchEvent(nav)) return true;
+  }
 
   // An element can say where Down goes (a sent search box: into its results,
   // which sit to the side of it).

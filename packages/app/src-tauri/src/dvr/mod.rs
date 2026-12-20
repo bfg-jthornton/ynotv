@@ -111,16 +111,22 @@ impl DvrState {
     pub async fn start_background_tasks(&self) -> anyhow::Result<()> {
         info!("Starting DVR background tasks...");
 
-        // Start scheduler
+        // Android has no recording (no FFmpeg, and the app hides the DVR), so
+        // the 30-second schedule poll and the recordings clean-up only woke the
+        // TV for nothing. The database itself stays: bulk sync and TVMaze use it.
+        #[cfg(not(target_os = "android"))]
         {
-            let mut scheduler = self.scheduler.write().await;
-            scheduler.start().await?;
-        }
-        info!("Scheduler started");
+            {
+                let mut scheduler = self.scheduler.write().await;
+                scheduler.start().await?;
+            }
+            info!("Scheduler started");
 
-        // Start cleanup task
-        self.cleanup.start_periodic_cleanup().await?;
-        info!("Cleanup task started");
+            self.cleanup.start_periodic_cleanup().await?;
+            info!("Cleanup task started");
+        }
+        #[cfg(target_os = "android")]
+        info!("Recording scheduler and clean-up not started: Android has no recording");
 
         // Start TVMaze 24h background sync
         let tvmaze_db = self.db.clone();

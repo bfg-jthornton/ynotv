@@ -304,6 +304,9 @@ type SavedRow<T> = { items: T[]; episodes?: [string, TvEpisodeLabel][]; progress
 type SavedTrending = {
   series?: StoredSeries[];
   movies?: StoredMovie[];
+  /** When each trending row was looked up, and for which feed and favourites. */
+  seriesFresh?: TrendingStamp;
+  moviesFresh?: TrendingStamp;
   recent?: SavedRow<TvHomeItem>;
   favouriteSeries?: SavedRow<StoredSeries>;
 };
@@ -322,6 +325,20 @@ function saveTrending(part: SavedTrending) {
   } catch {
     // Storage full or unavailable: the rows just load from scratch next time.
   }
+}
+
+/**
+ * Trending lists change slowly: a saved row younger than this is shown as is,
+ * without asking the feed again or matching it against the playlist (which
+ * cost a download and several database lookups on every launch).
+ */
+export const TRENDING_FRESH_MS = 6 * 60 * 60 * 1000;
+
+type TrendingStamp = { at: number; key: string };
+
+/** Whether a saved trending row can be shown without looking it up again. */
+export function isTrendingFresh(stamp: TrendingStamp | undefined, key: string, now = Date.now()): boolean {
+  return !!stamp && stamp.key === key && now - stamp.at >= 0 && now - stamp.at < TRENDING_FRESH_MS;
 }
 
 function savedRow<T>(items: T[] | undefined): TvHomeRow<T> | undefined {
@@ -397,21 +414,29 @@ export function useTvHome() {
         },
         loadFavouriteSeries(favouriteSeriesIds),
       );
-      await settle(
-        (row) => {
-          // An empty refresh (feed down, addons still loading) keeps what is shown.
-          setTrendingSeries((prev) => (lastRows.trendingSeries = row.items.length || !prev.items.length ? row : prev));
-          if (row.items.length) saveTrending({ series: row.items });
-        },
-        loadTrending<StoredSeries>(cinemetaUrl, 'series', (id) => favSeries.has(id)),
-      );
-      await settle(
-        (row) => {
-          setTrendingMovies((prev) => (lastRows.trendingMovies = row.items.length || !prev.items.length ? row : prev));
-          if (row.items.length) saveTrending({ movies: row.items });
-        },
-        loadTrending<StoredMovie>(cinemetaUrl, 'movie', (id) => favMovies.has(id)),
-      );
+      // A trending row is looked up again only when it is old, or the feed or
+      // the favourites it leaves out have changed.
+      const trendingKey = `${cinemetaUrl ?? ''}|${favouriteKey}`;
+      const saved = readSavedTrending();
+      if (!(saved.series?.length && isTrendingFresh(saved.seriesFresh, trendingKey))) {
+        await settle(
+          (row) => {
+            // An empty refresh (feed down, addons still loading) keeps what is shown.
+            setTrendingSeries((prev) => (lastRows.trendingSeries = row.items.length || !prev.items.length ? row : prev));
+            if (row.items.length) saveTrending({ series: row.items, seriesFresh: { at: Date.now(), key: trendingKey } });
+          },
+          loadTrending<StoredSeries>(cinemetaUrl, 'series', (id) => favSeries.has(id)),
+        );
+      }
+      if (!(saved.movies?.length && isTrendingFresh(saved.moviesFresh, trendingKey))) {
+        await settle(
+          (row) => {
+            setTrendingMovies((prev) => (lastRows.trendingMovies = row.items.length || !prev.items.length ? row : prev));
+            if (row.items.length) saveTrending({ movies: row.items, moviesFresh: { at: Date.now(), key: trendingKey } });
+          },
+          loadTrending<StoredMovie>(cinemetaUrl, 'movie', (id) => favMovies.has(id)),
+        );
+      }
     })();
     return () => {
       active = false;

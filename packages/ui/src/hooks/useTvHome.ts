@@ -1,5 +1,5 @@
 /**
- * Rows for the Android TV Home screen: what to watch next, favourite series,
+ * Rows for the Android TV Home screen: what was watched recently, favourite series,
  * and what is trending that the playlist actually has.
  *
  * Trending comes from Cinemeta's "top" lists (the same feed as the Popular
@@ -7,7 +7,7 @@
  * the details straight away. Titles the playlist doesn't carry are left out.
  */
 import { useEffect, useState } from 'react';
-import { db, getAdjacentEpisode, getRecentlyWatchedByType, getSeriesEpisodes } from '../db';
+import { db, getAdjacentEpisode, getRecentlyWatched, getSeriesEpisodes } from '../db';
 import type { StoredMovie, StoredSeries, StoredEpisode } from '../db';
 import { fetchCatalog } from '../services/stremio-addon';
 import { useStremioAddonStore } from '../stores/stremioAddonStore';
@@ -15,7 +15,7 @@ import { useVodFavoritesStore } from '../stores/vodFavoritesStore';
 import type { StremioMetaPreview } from '../types/stremio';
 
 export const TV_HOME_ROW_SIZE = 25;
-const NEXT_UP_HISTORY = 40;
+const RECENT_HISTORY = 60;
 const TRENDING_FETCH = 100;
 
 export interface TvEpisodeLabel {
@@ -27,8 +27,16 @@ export interface TvEpisodeLabel {
 export interface TvHomeRow<T> {
   items: T[];
   episodes: Map<string, TvEpisodeLabel>;
+  /** Percent played, for items stopped part way. */
+  progress?: Map<string, number>;
   loading: boolean;
 }
+
+export type TvHomeItem = StoredMovie | StoredSeries;
+
+export const isSeriesItem = (item: TvHomeItem): item is StoredSeries => 'series_id' in item && !!item.series_id;
+
+const FINISHED_FRACTION = 0.9;
 
 interface EpisodeHistoryRow {
   season_num: number;
@@ -57,7 +65,9 @@ const label = (ep: Pick<StoredEpisode, 'season_num' | 'episode_num' | 'title'>):
  * `null` when the series is finished. `undefined` when it can't be told
  * (the episode list hasn't been loaded from the playlist yet).
  */
-export async function nextEpisodeFor(seriesId: string): Promise<TvEpisodeLabel | null | undefined> {
+export async function nextEpisodeFor(
+  seriesId: string,
+): Promise<(TvEpisodeLabel & { progress?: number }) | null | undefined> {
   const [last] = await select<EpisodeHistoryRow>(
     `SELECT season_num, episode_num, progress_seconds, total_duration, completed
        FROM episode_history WHERE series_id = ? ORDER BY watched_at DESC LIMIT 1`,
@@ -67,9 +77,11 @@ export async function nextEpisodeFor(seriesId: string): Promise<TvEpisodeLabel |
     const episodes = await getSeriesEpisodes(seriesId);
     return episodes.length ? label(episodes[0]) : undefined;
   }
-  const finished =
-    !!last.completed || (last.total_duration > 0 && last.progress_seconds / last.total_duration >= 0.9);
-  if (!finished) return { seasonNum: last.season_num, episodeNum: last.episode_num };
+  const fraction = last.total_duration > 0 ? last.progress_seconds / last.total_duration : 0;
+  const finished = !!last.completed || fraction >= FINISHED_FRACTION;
+  if (!finished) {
+    return { seasonNum: last.season_num, episodeNum: last.episode_num, progress: Math.round(fraction * 100) };
+  }
   const next = await getAdjacentEpisode(seriesId, last.season_num, last.episode_num, 'next');
   if (next) return label(next);
   // Finished episode with no next one: either the end of the series, or the
@@ -87,26 +99,53 @@ async function seriesByIds(ids: string[]): Promise<Map<string, StoredSeries>> {
   return new Map(rows.map((s) => [s.series_id, s]));
 }
 
-async function loadNextUp(): Promise<TvHomeRow<StoredSeries>> {
-  const history = await getRecentlyWatchedByType('series', NEXT_UP_HISTORY);
-  const ids = [...new Set(history.map((h) => h.media_id))];
-  const byId = await seriesByIds(ids);
-  const items: StoredSeries[] = [];
+async function moviesByIds(ids: string[]): Promise<Map<string, StoredMovie>> {
+  if (!ids.length) return new Map();
+  const rows = await select<StoredMovie>(
+    `SELECT * FROM vodMovies WHERE stream_id IN (${ids.map(() => '?').join(',')})`,
+    ids,
+  );
+  return new Map(rows.map((m) => [String(m.stream_id), m]));
+}
+
+/**
+ * Recent: what was watched last, newest first. Movies stopped part way, and
+ * each series on its next episode (the one stopped part way, or the one after
+ * the last finished). Finished movies and finished series are left out.
+ */
+async function loadRecent(): Promise<TvHomeRow<TvHomeItem>> {
+  const history = await getRecentlyWatched(RECENT_HISTORY);
+  const seriesIds = [...new Set(history.filter((h) => h.media_type === 'series').map((h) => h.media_id))];
+  const movieIds = [...new Set(history.filter((h) => h.media_type === 'movie').map((h) => h.media_id))];
+  const [seriesById, moviesById] = await Promise.all([seriesByIds(seriesIds), moviesByIds(movieIds)]);
+  const items: TvHomeItem[] = [];
   const episodes = new Map<string, TvEpisodeLabel>();
-  for (const id of ids) {
+  const progress = new Map<string, number>();
+  for (const h of history) {
     if (items.length >= TV_HOME_ROW_SIZE) break;
-    const series = byId.get(id);
+    if (h.media_type === 'movie') {
+      const movie = moviesById.get(h.media_id);
+      const played = h.progress_seconds ?? 0;
+      const total = h.total_duration ?? 0;
+      if (!movie || played <= 0 || (total > 0 && played / total >= FINISHED_FRACTION)) continue;
+      items.push(movie);
+      if (total > 0) progress.set(h.media_id, Math.round((played / total) * 100));
+      continue;
+    }
+    const series = seriesById.get(h.media_id);
     if (!series) continue;
-    const next = await nextEpisodeFor(id);
+    const next = await nextEpisodeFor(h.media_id);
     if (next === null) continue; // all caught up
     items.push(series);
-    if (next) episodes.set(id, next);
-    else {
-      const h = history.find((row) => row.media_id === id);
-      if (h?.season_num && h.episode_num) episodes.set(id, { seasonNum: h.season_num, episodeNum: h.episode_num });
+    if (next) {
+      const { progress: percent, ...episode } = next;
+      episodes.set(h.media_id, episode);
+      if (percent) progress.set(h.media_id, percent);
+    } else if (h.season_num && h.episode_num) {
+      episodes.set(h.media_id, { seasonNum: h.season_num, episodeNum: h.episode_num });
     }
   }
-  return { items, episodes, loading: false };
+  return { items, episodes, progress, loading: false };
 }
 
 async function loadFavouriteSeries(favouriteIds: string[]): Promise<TvHomeRow<StoredSeries>> {
@@ -246,7 +285,7 @@ async function loadTrending<T extends StoredMovie | StoredSeries>(
 
 /** The last rows shown, so going back to Home shows them at once while they refresh. */
 const lastRows: {
-  nextUp?: TvHomeRow<StoredSeries>;
+  recent?: TvHomeRow<TvHomeItem>;
   favouriteSeries?: TvHomeRow<StoredSeries>;
   trendingSeries?: TvHomeRow<StoredSeries>;
   trendingMovies?: TvHomeRow<StoredMovie>;
@@ -286,7 +325,7 @@ export function useTvHome() {
   const addons = useStremioAddonStore((s) => s.addons);
   const cinemetaUrl = addons.find((a) => a.id === 'com.linvo.cinemeta' || a.baseUrl.includes('cinemeta'))?.baseUrl;
 
-  const [nextUp, setNextUp] = useState<TvHomeRow<StoredSeries>>(() => lastRows.nextUp ?? emptyRow());
+  const [recent, setRecent] = useState<TvHomeRow<TvHomeItem>>(() => lastRows.recent ?? emptyRow());
   const [favouriteSeries, setFavouriteSeries] = useState<TvHomeRow<StoredSeries>>(
     () => lastRows.favouriteSeries ?? emptyRow(),
   );
@@ -317,7 +356,7 @@ export function useTvHome() {
     // One after another: the TV's database handles one query at a time well,
     // and the top rows matter most.
     void (async () => {
-      await settle((row) => setNextUp((lastRows.nextUp = row)), loadNextUp());
+      await settle((row) => setRecent((lastRows.recent = row)), loadRecent());
       await settle(
         (row) => setFavouriteSeries((lastRows.favouriteSeries = row)),
         loadFavouriteSeries(favouriteSeriesIds),
@@ -344,5 +383,5 @@ export function useTvHome() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [favouriteKey, cinemetaUrl]);
 
-  return { nextUp, favouriteSeries, trendingSeries, trendingMovies };
+  return { recent, favouriteSeries, trendingSeries, trendingMovies };
 }

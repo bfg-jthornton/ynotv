@@ -1,11 +1,11 @@
 /**
- * Android TV Home: Next up, favourite series, then trending series and movies
+ * Android TV Home: Recent, favourite series, then trending series and movies
  * from the playlist. OK on a card opens its details (on the episode's season
  * for series), where Play is already highlighted.
  */
 import i18n from '../i18n';
 import type { StoredMovie, StoredSeries } from '../db';
-import { useTvHome, type TvHomeRow } from '../hooks/useTvHome';
+import { isSeriesItem, useTvHome, type TvHomeItem, type TvHomeRow } from '../hooks/useTvHome';
 import { HorizontalCarousel } from './vod/HorizontalCarousel';
 import './TvHome.css';
 
@@ -14,16 +14,21 @@ interface TvHomeProps {
   onOpenMovie: (movie: StoredMovie) => void;
 }
 
-function Row<T extends StoredMovie | StoredSeries>({
+const typeOf = (item: TvHomeItem) => (isSeriesItem(item) ? 'series' : 'movie');
+
+function Row<T extends TvHomeItem>({
   title,
   row,
   type,
+  mixed,
   empty,
   onOpen,
 }: {
   title: string;
   row: TvHomeRow<T>;
   type: 'movie' | 'series';
+  /** Movies and series together. */
+  mixed?: boolean;
   empty?: string;
   onOpen: (item: T) => void;
 }) {
@@ -41,28 +46,33 @@ function Row<T extends StoredMovie | StoredSeries>({
       title={title}
       items={row.items}
       type={type}
+      typeOf={mixed ? typeOf : undefined}
       loading={row.loading}
       maxItems={row.items.length || 8}
-      episodeData={type === 'series' ? row.episodes : undefined}
+      episodeData={type === 'series' || mixed ? row.episodes : undefined}
+      progressData={row.progress}
       onItemClick={(item) => onOpen(item as T)}
     />
   );
 }
 
 export function TvHome({ onOpenSeries, onOpenMovie }: TvHomeProps) {
-  const { nextUp, favouriteSeries, trendingSeries, trendingMovies } = useTvHome();
+  const { recent, favouriteSeries, trendingSeries, trendingMovies } = useTvHome();
 
-  const openSeries = (row: TvHomeRow<StoredSeries>) => (series: StoredSeries) =>
+  const openSeries = (row: TvHomeRow<TvHomeItem>) => (series: StoredSeries) =>
     onOpenSeries(series, row.episodes.get(series.series_id)?.seasonNum);
+  const openRecent = (item: TvHomeItem) =>
+    isSeriesItem(item) ? openSeries(recent)(item) : onOpenMovie(item);
 
   return (
     <div className="tv-home">
       <Row
-        title={i18n.t('vod:tvHome.nextUp')}
-        row={nextUp}
+        title={i18n.t('vod:tvHome.recent')}
+        row={recent}
         type="series"
-        empty={i18n.t('vod:tvHome.nextUpEmpty')}
-        onOpen={openSeries(nextUp)}
+        mixed
+        empty={i18n.t('vod:tvHome.recentEmpty')}
+        onOpen={openRecent}
       />
       <Row
         title={i18n.t('vod:tvHome.favouriteSeries')}

@@ -138,8 +138,10 @@ between them means uninstalling, which erases the app's data.
 * The top bar has the menu (Stremio, Nuvio, Calendar, Settings, Close),
   Search, Home, Movies, Series, Live TV, Sports and News. News opens the
   guide on the playlist's news category for the TV's region.
-* Home shows the next episode of what you're watching, your favourite series,
-  and the top 25 trending series and movies that the playlist carries.
+* Home shows Recent (movies stopped part way and the next episode of each
+  series being watched), your favourite series, and the top 25 trending
+  series and movies that the playlist carries. Up from the top row of cards
+  goes to the top bar.
 * The guide opens silent: anything playing stops, and the top of the guide
   shows what is on the highlighted channel. OK on a channel previews it, a
   second OK watches it full screen, and an arrow press or Back ends the

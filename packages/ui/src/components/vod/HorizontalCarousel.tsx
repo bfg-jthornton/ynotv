@@ -11,6 +11,8 @@ export interface HorizontalCarouselProps {
   title: string;
   items: (StoredMovie | StoredSeries)[];
   type: 'movie' | 'series';
+  /** For a row of movies and series together: each item's own type. */
+  typeOf?: (item: StoredMovie | StoredSeries) => 'movie' | 'series';
   onItemClick?: (item: StoredMovie | StoredSeries) => void;
   onItemRemove?: (item: StoredMovie | StoredSeries) => void;
   cardSize?: 'small' | 'medium' | 'large';
@@ -27,6 +29,7 @@ export function HorizontalCarousel({
   title,
   items,
   type,
+  typeOf,
   onItemClick,
   onItemRemove,
   cardSize = 'medium',
@@ -128,7 +131,8 @@ export function HorizontalCarousel({
             ))
           ) : (
             displayItems.map((item) => {
-              const itemId = type === 'movie' ? (item as StoredMovie).stream_id : (item as StoredSeries).series_id;
+              const itemType = typeOf ? typeOf(item) : type;
+              const itemId = itemType === 'movie' ? (item as StoredMovie).stream_id : (item as StoredSeries).series_id;
               const progress = progressData?.get(itemId);
               const episodeInfo = episodeData?.get(itemId);
               const sourceName = (isRecentlyWatched && vodShowSourceBadge && sourceNameMap && item.source_id)
@@ -138,7 +142,7 @@ export function HorizontalCarousel({
                 <MediaCard
                   key={itemId}
                   item={item}
-                  type={type}
+                  type={itemType}
                   onClick={onItemClick}
                   onRemove={onItemRemove}
                   size={cardSize}
@@ -149,7 +153,7 @@ export function HorizontalCarousel({
                   episodeTitle={episodeInfo?.episodeTitle}
                   sourceName={sourceName}
                   onPlayDirect={onPlayItem ? (clickedItem) => {
-                    const epInfo = episodeData?.get(type === 'movie' ? (clickedItem as StoredMovie).stream_id : (clickedItem as StoredSeries).series_id);
+                    const epInfo = episodeData?.get(itemType === 'movie' ? (clickedItem as StoredMovie).stream_id : (clickedItem as StoredSeries).series_id);
                     onPlayItem(clickedItem, epInfo?.seasonNum, epInfo?.episodeNum, epInfo?.episodeTitle);
                   } : undefined}
                 />

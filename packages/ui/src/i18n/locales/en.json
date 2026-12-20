@@ -3238,8 +3238,8 @@
     "recentlyWatched": "Recently Watched",
     "popular": "Popular",
     "tvHome": {
-      "nextUp": "Next up for you",
-      "nextUpEmpty": "None yet. Start a series and its next episode shows here.",
+      "recent": "Recent",
+      "recentEmpty": "None yet. Movies you stop part way, and the next episode of series you're watching, show here.",
       "favouriteSeries": "Favourite Series",
       "favouriteSeriesEmpty": "None yet. Favourite a series to keep it here.",
       "trendingSeries": "Series Trending",

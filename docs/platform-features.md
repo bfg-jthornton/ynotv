@@ -27,7 +27,7 @@ Feature gates are in `packages/ui/src/utils/platform.ts`.
 | Feature | Windows | Android TV | Why they differ |
 | --- | :---: | :---: | --- |
 | Live TV, guide, categories, search (channels and guide) | ✅ | ✅ | |
-| Home screen: Next up, Favourite Series, Series and Movies Trending | ❌ not yet | ✅ | Started on the TV. Windows opens on live video instead; adding these rows there is open (#24) |
+| Home screen: Recent (movies stopped part way, next episode of series), Favourite Series, Series and Movies Trending | ❌ not yet | ✅ | Started on the TV. Windows opens on live video instead; adding these rows there is open (#24) |
 | News shortcut (opens the guide on the playlist's news category) | ❌ | ✅ | One remote press on a TV; desktop uses the category list |
 | Regions found in each playlist (Settings > Sources, recounted after a sync) | ✅ | ✅ | |
 | Favourite channels | ✅ star button | ✅ hold OK on a channel | Same feature, different control |

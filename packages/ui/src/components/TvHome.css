@@ -18,6 +18,14 @@
   flex-shrink: 0;
 }
 
+/* Each row is as tall as its cards. The shared rows have a fixed height for
+   the desktop's virtual list, which left empty bands under the TV's smaller
+   cards. */
+html.platform-android .tv-home .carousel {
+  height: auto;
+  padding-bottom: 0;
+}
+
 .tv-home__empty-row {
   padding-left: 4px;
 }

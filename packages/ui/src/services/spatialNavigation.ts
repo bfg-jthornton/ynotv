@@ -1250,6 +1250,27 @@ export function moveSpatialFocus(dir: SpatialDir): boolean {
     }
   }
 
+  // Android TV Home: Up from the top row of cards goes to the top bar's
+  // current tab. Posters elsewhere only move to other posters, which left Up
+  // with nowhere to go here once the page had scrolled.
+  if (dir === 'up' && isMediaCard) {
+    const home = current.closest<HTMLElement>('.tv-home');
+    if (home) {
+      const cardAbove = Array.from(home.querySelectorAll<HTMLElement>('.media-card')).some(
+        (card) => card.getBoundingClientRect().bottom <= curRect.top + 4
+      );
+      const tab =
+        document.querySelector<HTMLElement>('.title-bar .tv-top-btn.active') ??
+        document.querySelector<HTMLElement>('.title-bar .tv-top-btn');
+      if (!cardAbove && tab) {
+        // Back to the top of the page, so the rows above (Recent's message) show.
+        home.scrollTop = 0;
+        applyTvFocus(tab);
+        return true;
+      }
+    }
+  }
+
   let bestElement: HTMLElement | null = null;
   let minScore = Infinity;
 

@@ -87,15 +87,18 @@ const EXTRA_COUNTRY_NAMES: Record<string, string> = {
   BOSNIA: 'BA', 'IVORY COAST': 'CI', LAOS: 'LA', BOLIVIA: 'BO', VENEZUELA: 'VE', TAIWAN: 'TW',
 };
 
-const displayNames = (() => {
-  try {
-    return new Intl.DisplayNames(['en'], { type: 'region' });
-  } catch {
-    return null;
-  }
-})();
+// Made on first use: creating it loads the region names, about 0.3 s of
+// start-up on a 2015 Android TV.
+let displayNames: Intl.DisplayNames | null | undefined;
 
 function countryLabel(code: string): string {
+  if (displayNames === undefined) {
+    try {
+      displayNames = new Intl.DisplayNames(['en'], { type: 'region' });
+    } catch {
+      displayNames = null;
+    }
+  }
   return (code === 'XK' ? 'Kosovo' : displayNames?.of(code)) || code;
 }
 

@@ -81,13 +81,18 @@ export function normalizeSubtitleLang(code?: string): string {
   }
 }
 
-const languageDisplayNames = (() => {
-  try {
-    return new Intl.DisplayNames(['en'], { type: 'language' });
-  } catch {
-    return null; // older engines — the uppercase tag is the fallback
+// Made on first use: creating an Intl.DisplayNames is slow on old Android TVs.
+let languageDisplayNamesCache: Intl.DisplayNames | null | undefined;
+function languageDisplayNames(): Intl.DisplayNames | null {
+  if (languageDisplayNamesCache === undefined) {
+    try {
+      languageDisplayNamesCache = new Intl.DisplayNames(['en'], { type: 'language' });
+    } catch {
+      languageDisplayNamesCache = null; // older engines — the uppercase tag is the fallback
+    }
   }
-})();
+  return languageDisplayNamesCache;
+}
 
 /**
  * Human name for an add-on language tag (`eng` → `English`). Most add-ons name
@@ -98,7 +103,7 @@ export function subtitleLanguageName(code?: string): string {
   const langCode = normalizeSubtitleLang(code);
   if (!langCode) return 'Subtitle';
   try {
-    const name = languageDisplayNames?.of(langCode);
+    const name = languageDisplayNames()?.of(langCode);
     if (name && name.toLowerCase() !== langCode.toLowerCase()) return name;
   } catch {
     /* unknown tag — fall through to the code itself */

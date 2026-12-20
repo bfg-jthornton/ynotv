@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo, lazy, Suspense } from 'react';
 
 // Auto-sync check interval: 10 minutes
 const AUTO_SYNC_CHECK_INTERVAL_MS = 10 * 60 * 1000;
@@ -21,7 +21,7 @@ import { getCachedSettings } from './services/settings-cache';
 import { startAutoBackupScheduler, stopAutoBackupScheduler } from './services/autoBackup';
 import { startRegionRefresh } from './services/channelRegions';
 import { pruneLogoCache } from './services/logoCache';
-import { Settings } from './components/Settings';
+
 import type { SettingsTabId } from './components/settings/SettingsSidebar';
 import { useModal } from './components/Modal';
 
@@ -41,9 +41,9 @@ import { CategoryStrip } from './components/CategoryStrip';
 import { ChannelPanel } from './components/ChannelPanel';
 import { MoviesPage } from './components/MoviesPage';
 import { SeriesPage } from './components/SeriesPage';
-import { DvrDashboard } from './components/DvrDashboard';
+
 import { SportsHub, SportsMultiviewOverlay } from './components/sports/SportsHub';
-import { TVCalendarPage } from './components/TVCalendarPage';
+
 import { LiveSportsOverlay } from './components/LiveSportsOverlay';
 import { SportsLiveGameSidebar } from './components/sports/SportsLiveGameSidebar';
 import { LiveGamesModal } from './components/sports/LiveGamesModal';
@@ -125,8 +125,8 @@ import { WatchlistNotificationContainer } from './components/WatchlistNotificati
 import { ToastContainer } from './components/Toast';
 import { SyncStatusToast } from './components/SyncStatusToast';
 import { useToastStore } from './stores/toastStore';
-import { MultiviewLayout } from './components/MultiviewLayout/MultiviewLayout';
-import { LayoutPicker } from './components/LayoutPicker/LayoutPicker';
+
+
 import './styles/themes.css';
 import './styles/ModernThemeBase.css'; // Modern UI shared base (fonts, keyframes, unscoped rules)
 // The TV's typeface (AndroidTv.css); a font is only downloaded where it's used.
@@ -142,17 +142,17 @@ import { useDvrUrlResolver } from './hooks/useDvrUrlResolver';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useGamepad, useKeyboardAsController } from './hooks/useGamepad';
 import { focusFirstInteractive, applyTvFocus, tryRestoreFocus, hasFocusMemory, focusViewOnOpen, getActiveModal } from './services/spatialNavigation';
-import { KeyboardShortcutsModal } from './components/KeyboardShortcutsModal';
-import { UpdateModal } from './components/UpdateModal';
+
+
 import { registerUpdateModal } from './services/updater';
-import { WhatsNewModal } from './components/WhatsNewModal/WhatsNewModal';
+
 import { getVersion } from '@tauri-apps/api/app';
 import { useLayoutPersistence, type LayoutMode } from './hooks/useLayoutPersistence';
 import { useMpvListeners } from './hooks/useMpvListeners';
 import { AdvancedSearchModal, type AdvancedSearchConfig } from './components/AdvancedSearchModal';
 import { ChannelProbeModal } from './components/ChannelProbeModal';
-import { StremioPage } from './components/stremio/StremioPage';import { NuvioPage } from './components/nuvio/NuvioPage';
-import { JellyfinPage } from './components/JellyfinPage';
+
+
 import { useStremioAddonStore } from './stores/stremioAddonStore';
 import { useStremioWatchStore } from './stores/stremioWatchStore';
 import { useStremioAuthStore } from './stores/stremioAuthStore';
@@ -201,6 +201,20 @@ import { usePopoutPlayer } from './hooks/usePopoutPlayer';
 import { usePipMode } from './hooks/usePipMode';
 import { useDiscordPresence } from './hooks/useDiscordPresence';
 import { usePlaybackPresence } from './hooks/usePlaybackPresence';
+
+// Pages and dialogs the start-up screen never shows load when first opened,
+// which keeps them out of the code a TV has to evaluate before Home.
+const Settings = lazy(() => import('./components/Settings').then((m) => ({ default: m.Settings })));
+const DvrDashboard = lazy(() => import('./components/DvrDashboard').then((m) => ({ default: m.DvrDashboard })));
+const TVCalendarPage = lazy(() => import('./components/TVCalendarPage').then((m) => ({ default: m.TVCalendarPage })));
+const StremioPage = lazy(() => import('./components/stremio/StremioPage').then((m) => ({ default: m.StremioPage })));
+const NuvioPage = lazy(() => import('./components/nuvio/NuvioPage').then((m) => ({ default: m.NuvioPage })));
+const JellyfinPage = lazy(() => import('./components/JellyfinPage').then((m) => ({ default: m.JellyfinPage })));
+const MultiviewLayout = lazy(() => import('./components/MultiviewLayout/MultiviewLayout').then((m) => ({ default: m.MultiviewLayout })));
+const LayoutPicker = lazy(() => import('./components/LayoutPicker/LayoutPicker').then((m) => ({ default: m.LayoutPicker })));
+const WhatsNewModal = lazy(() => import('./components/WhatsNewModal/WhatsNewModal').then((m) => ({ default: m.WhatsNewModal })));
+const KeyboardShortcutsModal = lazy(() => import('./components/KeyboardShortcutsModal').then((m) => ({ default: m.KeyboardShortcutsModal })));
+const UpdateModal = lazy(() => import('./components/UpdateModal').then((m) => ({ default: m.UpdateModal })));
 
 // ============================================================================
 // Channel navigation helpers
@@ -6800,6 +6814,7 @@ function useTmdbPresencePoster(
 
         {/* Multiview Layout Picker */}
         {supportsMultiview && !(activeView === 'none' && playbackSourceView) && (
+          <Suspense fallback={null}>
           <LayoutPicker
             currentLayout={multiviewLayout}
             onSelect={switchLayout}
@@ -6808,6 +6823,7 @@ function useTmdbPresencePoster(
             isHeroPage={activeView === 'none'}
             onOpenChange={setLayoutPickerOpen}
           />
+          </Suspense>
         )}
 
         {/* Calendar Button */}
@@ -7381,6 +7397,7 @@ function useTmdbPresencePoster(
 
       {/* Multiview Layout */}
       {multiviewLayout !== 'main' && (
+        <Suspense fallback={null}>
         <MultiviewLayout
           // The layout grids hide themselves whenever activeView !== 'none', so
           // this gate only controls whether the slot CELLS keep streaming. Sports
@@ -7409,6 +7426,7 @@ function useTmdbPresencePoster(
           activeView={activeView}
           syncMpvGeometry={syncMpvGeometry}
         />
+        </Suspense>
       )}
 
       {/* Track Selection Modals */}
@@ -7758,6 +7776,7 @@ function useTmdbPresencePoster(
 
       {/* Settings Panel - as popup overlay */}
       {showSettingsPopup && (
+        <Suspense fallback={null}>
         <Settings
           language={language}
           onLanguageChange={setLanguage}
@@ -7902,6 +7921,7 @@ function useTmdbPresencePoster(
           epgMetadataBadgeAudioBitrateSports={epgMetadataBadgeAudioBitrateSports}
           onEpgMetadataBadgeAudioBitrateSportsChange={setEpgMetadataBadgeAudioBitrateSports}
         />
+        </Suspense>
       )}
 
       {/* Android TV Home */}
@@ -7950,6 +7970,7 @@ function useTmdbPresencePoster(
 
       {/* DVR Dashboard */}
       <TransitionView visible={activeView === 'dvr'}>
+        <Suspense fallback={null}>
         <DvrDashboard
           onPlay={(recording) => {
             setPlaybackSourceView('dvr');
@@ -7957,6 +7978,7 @@ function useTmdbPresencePoster(
           }}
           onClose={() => setActiveView('none')}
         />
+        </Suspense>
       </TransitionView>
 
       {/* Sports Hub */}
@@ -8011,6 +8033,7 @@ function useTmdbPresencePoster(
           integration is enabled; disabling it closes the child WebView. */}
       {jellyfinEnabled && (
       <TransitionView visible={activeView === 'jellyfin'} keepMounted>
+        <Suspense fallback={null}>
         <JellyfinPage
           visible={
             activeView === 'jellyfin' &&
@@ -8029,11 +8052,13 @@ function useTmdbPresencePoster(
           }
           onPlay={handleJellyfinPlay}
         />
+        </Suspense>
       </TransitionView>
       )}
 
       {/* Stremio Page */}
       <TransitionView visible={activeView === 'stremio'}>
+        <Suspense fallback={null}>
         <StremioPage
           onClose={() => setActiveView('none')}
           stremioStreamPickerMode={stremioStreamPickerMode}
@@ -8055,10 +8080,12 @@ function useTmdbPresencePoster(
           stremioCacheFetchTimeout={stremioCacheFetchTimeout}
           onStremioCacheFetchTimeoutChange={handleStremioCacheFetchTimeoutChange}
         />
+        </Suspense>
       </TransitionView>
 
       {/* Nuvio Page */}
       <TransitionView visible={activeView === 'nuvio'}>
+        <Suspense fallback={null}>
         <NuvioPage
           onClose={() => setActiveView('none')}
           showNuvioStreamBadges={showNuvioStreamBadges}
@@ -8094,10 +8121,12 @@ function useTmdbPresencePoster(
             setShowSettingsPopup(true);
           }}
         />
+        </Suspense>
       </TransitionView>
 
       {/* TV Calendar */}
       <TransitionView visible={activeView === 'calendar'}>
+        <Suspense fallback={null}>
         <TVCalendarPage
           onClose={() => setActiveView('none')}
           onPlayChannel={async (channelName) => {
@@ -8113,6 +8142,7 @@ function useTmdbPresencePoster(
             }
           }}
         />
+        </Suspense>
       </TransitionView>
 
       {/* Watchlist Notifications */}
@@ -8316,23 +8346,29 @@ function useTmdbPresencePoster(
       )}
 
       {/* Update Modal */}
+      <Suspense fallback={null}>
       <UpdateModal
         isOpen={updateModalOpen}
         onClose={() => setUpdateModalOpen(false)}
       />
+      </Suspense>
 
       {/* What's New Modal */}
+      <Suspense fallback={null}>
       <WhatsNewModal
         isOpen={whatsNewModalOpen}
         onClose={() => setWhatsNewModalOpen(false)}
         version={appVersion}
       />
+      </Suspense>
       {/* Keyboard Shortcuts Modal Overlay */}
+      <Suspense fallback={null}>
       <KeyboardShortcutsModal
         isOpen={showShortcutsOverlay}
         onClose={() => setShowShortcutsOverlay(false)}
         shortcuts={shortcuts}
       />
+      </Suspense>
       {/* Source Selector Modal when episode selected from PlaybackDetailsModal */}
       {sourcePickerParams && (
         <SourcePickerModal

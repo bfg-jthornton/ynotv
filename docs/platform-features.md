@@ -29,6 +29,7 @@ Feature gates are in `packages/ui/src/utils/platform.ts`.
 | Live TV, guide, categories, search (channels and guide) | ✅ | ✅ | |
 | Home screen: Next up, Favourite Series, Series and Movies Trending | ❌ not yet | ✅ | Started on the TV. Windows opens on live video instead; adding these rows there is open (#24) |
 | News shortcut (opens the guide on the playlist's news category) | ❌ | ✅ | One remote press on a TV; desktop uses the category list |
+| Regions found in each playlist (Settings > Sources, recounted after a sync) | ✅ | ✅ | |
 | Favourite channels | ✅ star button | ✅ hold OK on a channel | Same feature, different control |
 | Movies and Series browsing and playback | ✅ | ✅ | The TV loads long lists a page at a time |
 | Resume, watch history, episode autoplay | ✅ | ✅ | |

@@ -19,6 +19,7 @@ import type { StremioStream, StremioStreamPickerMode, StremioMeta, StremioVideo,
 import { checkForUpdates, checkForUpdatesSilent } from './services/updater';
 import { getCachedSettings } from './services/settings-cache';
 import { startAutoBackupScheduler, stopAutoBackupScheduler } from './services/autoBackup';
+import { startRegionRefresh } from './services/channelRegions';
 import { pruneLogoCache } from './services/logoCache';
 import { Settings } from './components/Settings';
 import type { SettingsTabId } from './components/settings/SettingsSidebar';
@@ -759,6 +760,9 @@ function App() {
       if (resizeTimeout) clearTimeout(resizeTimeout);
     };
   }, []);
+
+  // Regions in each playlist (#27), recounted after every channel sync.
+  useEffect(() => startRegionRefresh(), []);
 
   // Automated backup scheduler (Settings -> Export / Import)
   useEffect(() => {

@@ -13,6 +13,7 @@ import {
 } from '../../services/local-playlist';
 import { dbEvents } from '../../db/sqlite-adapter';
 import { useSyncStatus } from '../../hooks/useChannels';
+import { getSourceRegions, REGION_ALL, REGION_UNKNOWN, type SourceRegions } from '../../services/channelRegions';
 import {
   useChannelSyncing,
   useSetChannelSyncing,
@@ -405,6 +406,8 @@ function SortableSourceItem(props: SortableSourceItemProps) {
               <span>{i18n.t('settings:sources.connectionsLimit', { max: meta?.max_connections || source.max_connections, defaultValue: '{{max}} connections' })}</span>
             </span>
           ) : null)}
+
+          <SourceRegionsChip sourceId={source.id} />
 
           {meta && meta.expiry_date && (
             <span className={`stat-chip stat-chip--expiry${isExpiryWarning(meta.expiry_date) ? ' stat-chip--expiry-warn' : ''}`}>
@@ -4048,5 +4051,43 @@ function GlobalEpgMatchesModal({ epgLink, sources, onClose }: GlobalEpgMatchesMo
       </div>
     </div>,
     document.body
+  );
+}
+
+
+/** The regions found in a playlist's channels (#27): the three largest, how
+ *  many more, and how many channels have no region. Recounted after a sync. */
+function SourceRegionsChip({ sourceId }: { sourceId: string }) {
+  const [regions, setRegions] = useState<SourceRegions | null>(() => getSourceRegions(sourceId));
+  useEffect(() => {
+    const update = () => setRegions(getSourceRegions(sourceId));
+    update();
+    window.addEventListener('ynotv:source-regions-updated', update);
+    return () => window.removeEventListener('ynotv:source-regions-updated', update);
+  }, [sourceId]);
+  if (!regions) return null;
+  const named = regions.regions.filter((r) => r.id !== REGION_ALL && r.id !== REGION_UNKNOWN);
+  if (named.length === 0) return null;
+  const unknown = regions.regions.find((r) => r.id === REGION_UNKNOWN)?.count ?? 0;
+  const top = named.slice(0, 3).map((r) => r.label).join(', ');
+  const more = named.length - 3;
+  return (
+    <span
+      className="stat-chip stat-chip--count"
+      title={named.map((r) => `${r.label} ${r.count.toLocaleString(activeLocale())}`).join('\n')}
+    >
+      <span>
+        {i18n.t('settings:sources.regionsSummary', {
+          count: named.length,
+          top,
+          more: more > 0 ? more : 0,
+          defaultValue: '{{count}} regions: {{top}}',
+        })}
+        {more > 0 ? ` ${i18n.t('settings:sources.regionsMore', { count: more, defaultValue: '+{{count}} more' })}` : ''}
+        {unknown > 0
+          ? ` · ${i18n.t('settings:sources.regionsUnknown', { count: unknown, defaultValue: '{{count}} unknown' })}`
+          : ''}
+      </span>
+    </span>
   );
 }

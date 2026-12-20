@@ -298,7 +298,15 @@ const lastRows: {
  */
 const TRENDING_STORE_KEY = 'ynotv.tvHome.trending.v1';
 
-type SavedTrending = { series?: StoredSeries[]; movies?: StoredMovie[] };
+/** A row as saved: its maps as entry lists. */
+type SavedRow<T> = { items: T[]; episodes?: [string, TvEpisodeLabel][]; progress?: [string, number][] };
+
+type SavedTrending = {
+  series?: StoredSeries[];
+  movies?: StoredMovie[];
+  recent?: SavedRow<TvHomeItem>;
+  favouriteSeries?: SavedRow<StoredSeries>;
+};
 
 function readSavedTrending(): SavedTrending {
   try {
@@ -320,14 +328,36 @@ function savedRow<T>(items: T[] | undefined): TvHomeRow<T> | undefined {
   return items?.length ? { items, episodes: new Map(), loading: false } : undefined;
 }
 
+/**
+ * Recent and Favourite Series are saved too. While they load, their
+ * placeholder cards push the trending rows below the screen, and the TV
+ * doesn't fetch pictures it can't see: the whole page looked empty until the
+ * database was free (half a minute after a launch).
+ */
+function toSaved<T>(row: TvHomeRow<T>): SavedRow<T> {
+  return { items: row.items, episodes: [...row.episodes], progress: row.progress ? [...row.progress] : undefined };
+}
+
+function fromSaved<T>(saved: SavedRow<T> | undefined): TvHomeRow<T> | undefined {
+  if (!saved?.items) return undefined;
+  return {
+    items: saved.items,
+    episodes: new Map(saved.episodes ?? []),
+    progress: saved.progress ? new Map(saved.progress) : undefined,
+    loading: false,
+  };
+}
+
 export function useTvHome() {
   const favourites = useVodFavoritesStore((s) => s.favorites);
   const addons = useStremioAddonStore((s) => s.addons);
   const cinemetaUrl = addons.find((a) => a.id === 'com.linvo.cinemeta' || a.baseUrl.includes('cinemeta'))?.baseUrl;
 
-  const [recent, setRecent] = useState<TvHomeRow<TvHomeItem>>(() => lastRows.recent ?? emptyRow());
+  const [recent, setRecent] = useState<TvHomeRow<TvHomeItem>>(
+    () => lastRows.recent ?? fromSaved(readSavedTrending().recent) ?? emptyRow(),
+  );
   const [favouriteSeries, setFavouriteSeries] = useState<TvHomeRow<StoredSeries>>(
-    () => lastRows.favouriteSeries ?? emptyRow(),
+    () => lastRows.favouriteSeries ?? fromSaved(readSavedTrending().favouriteSeries) ?? emptyRow(),
   );
   const [trendingSeries, setTrendingSeries] = useState<TvHomeRow<StoredSeries>>(
     () => lastRows.trendingSeries ?? savedRow(readSavedTrending().series) ?? emptyRow(),
@@ -356,9 +386,15 @@ export function useTvHome() {
     // One after another: the TV's database handles one query at a time well,
     // and the top rows matter most.
     void (async () => {
-      await settle((row) => setRecent((lastRows.recent = row)), loadRecent());
+      await settle((row) => {
+        setRecent((lastRows.recent = row));
+        saveTrending({ recent: toSaved(row) });
+      }, loadRecent());
       await settle(
-        (row) => setFavouriteSeries((lastRows.favouriteSeries = row)),
+        (row) => {
+          setFavouriteSeries((lastRows.favouriteSeries = row));
+          saveTrending({ favouriteSeries: toSaved(row) });
+        },
         loadFavouriteSeries(favouriteSeriesIds),
       );
       await settle(

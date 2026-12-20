@@ -588,11 +588,8 @@ class YnotvDatabase extends SqliteDatabase {
   async initSchema(dbInstance?: Database) {
     console.log('[DB] Starting schema initialization...');
     const db = dbInstance || await this.dbPromise;
-    // Basic Schema Creation
-    // Real optimization: Add cleanup/migration logic here
 
-    // Channels
-    // Performance PRAGMAs
+    // Performance PRAGMAs (per connection, so set on every start)
     try {
       await db.execute('PRAGMA journal_mode = WAL;');
       await db.execute('PRAGMA synchronous = NORMAL;');
@@ -602,6 +599,31 @@ class YnotvDatabase extends SqliteDatabase {
       console.warn('Failed to set PRAGMAs', e);
     }
 
+    // The set-up below is over a hundred statements, and every query in the
+    // app waits for it. On a TV each one takes 0.15-0.5s, which held Home
+    // back by about 35 seconds at every launch. It only needs to run when
+    // its code has changed (a new install or an update), so its fingerprint
+    // is saved after a full run and an unchanged schema is skipped.
+    // The table and index count guards against objects dropped since (a bulk
+    // guide load drops the programs indexes and adds them back afterwards; a
+    // start after it was cut short must put them back).
+    const fingerprint = schemaFingerprint(this.applySchema.toString());
+    const saved = await readSchemaFingerprint(db);
+    const [savedCode, savedObjects] = (saved ?? '').split('|');
+    if (savedCode === fingerprint && (await countSchemaObjects(db)) >= Number(savedObjects)) {
+      console.log('[DB] Schema unchanged since the last start; set-up skipped');
+      // The self-healing clean-up still runs, after the start-up reads.
+      setTimeout(() => void this.cleanUpOrphans(db), 20_000);
+      return;
+    }
+    await this.applySchema(db);
+    await this.cleanUpOrphans(db);
+    await saveSchemaFingerprint(db, `${fingerprint}|${await countSchemaObjects(db)}`);
+    console.log('[DB] Schema initialization complete');
+  }
+
+  /** Tables, indexes and versioned migrations. Safe to run again. */
+  private async applySchema(db: Database) {
     await db.execute(`CREATE TABLE IF NOT EXISTS channels (
         stream_id TEXT PRIMARY KEY,
         source_id TEXT,
@@ -1803,7 +1825,10 @@ class YnotvDatabase extends SqliteDatabase {
       }
     }
 
-    // Self-healing: Clean up orphaned failover group members and custom group channels
+  }
+
+  /** Self-healing: clean up orphaned failover group members and custom group channels. */
+  private async cleanUpOrphans(db: Database) {
     try {
       await db.execute(`
         DELETE FROM failover_group_members 
@@ -1830,12 +1855,50 @@ class YnotvDatabase extends SqliteDatabase {
     } catch (e) {
       console.warn('[DB] Failed to clean up orphaned custom group channels:', e);
     }
-
-    console.log('[DB] Schema initialization complete');
   }
 }
 
 export const db = new YnotvDatabase();
+
+const SCHEMA_FINGERPRINT_KEY = 'db.schemaFingerprint';
+
+/** FNV-1a of the set-up code: changes whenever a table, index or migration does. */
+export function schemaFingerprint(code: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < code.length; i++) {
+    h ^= code.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return `${(h >>> 0).toString(16)}:${code.length}`;
+}
+
+async function readSchemaFingerprint(db: Database): Promise<string | null> {
+  try {
+    const rows = (await db.select('SELECT value FROM app_kv WHERE key = $1', [SCHEMA_FINGERPRINT_KEY])) as Array<{ value: string }>;
+    return rows[0]?.value ?? null;
+  } catch {
+    return null; // No app_kv yet: a new database.
+  }
+}
+
+async function countSchemaObjects(db: Database): Promise<number> {
+  try {
+    const rows = (await db.select(
+      "SELECT COUNT(*) AS n FROM sqlite_master WHERE type IN ('table', 'index') AND name NOT LIKE 'sqlite_%'",
+    )) as Array<{ n: number }>;
+    return Number(rows[0]?.n ?? 0);
+  } catch {
+    return 0;
+  }
+}
+
+async function saveSchemaFingerprint(db: Database, fingerprint: string): Promise<void> {
+  try {
+    await db.execute('INSERT OR REPLACE INTO app_kv (key, value) VALUES ($1, $2)', [SCHEMA_FINGERPRINT_KEY, fingerprint]);
+  } catch (e) {
+    console.warn('[DB] Could not save the schema fingerprint (set-up runs again next start):', e);
+  }
+}
 
 /**
  * One-time backfill of channel_categories for existing databases (new syncs

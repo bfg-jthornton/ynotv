@@ -4145,6 +4145,19 @@ function useTmdbPresencePoster(
     const handler = async (e: Event) => {
       const { url, title, backdropUrl, logoUrl, targetMode } = (e as CustomEvent).detail;
       if (!url) return;
+      // The TV's player can't open a YouTube page (the desktop's mpv uses
+      // yt-dlp for that), so trailers play in the TV's YouTube app and Back
+      // returns here.
+      if (isAndroid && /^(https?:\/\/)?(www\.|m\.)?(youtube\.com|youtu\.be)\//i.test(url)) {
+        try {
+          const { openUrl } = await import('@tauri-apps/plugin-opener');
+          await openUrl(url);
+        } catch (err) {
+          console.error('[Trailer] Could not open YouTube:', err);
+          useToastStore.getState().addToast(i18n.t('vod:trailerOpenFailed'), 'error');
+        }
+        return;
+      }
       const currentView = activeViewRef.current;
       if (currentView === 'movies' || currentView === 'series' || currentView === 'stremio' || currentView === 'dvr' || currentView === 'nuvio') {
         setPlaybackSourceView(currentView);

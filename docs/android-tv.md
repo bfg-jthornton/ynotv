@@ -142,6 +142,11 @@ between them means uninstalling, which erases the app's data.
   series being watched), your favourite series, and the top 25 trending
   series and movies that the playlist carries. Up from the top row of cards
   goes to the top bar.
+* Movie and series cards show the copy's language under the title (from the
+  playlist's "ES - ", "|DE| " tags). A details page lists the other language
+  copies as buttons; OK on one opens it. Trailer comes first, then
+  Favourite. Trailers open in the TV's YouTube app; Back returns to ynoTV.
+  Cast names are left out of the remote's path.
 * The guide opens silent: anything playing stops, and the top of the guide
   shows what is on the highlighted channel. OK on a channel previews it, a
   second OK watches it full screen, and an arrow press or Back ends the

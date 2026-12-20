@@ -29,8 +29,10 @@ import { SetPlayerDropdown, SplitPlayButton, TrailerSplitButton, type VodPlayerM
 import { AddToPlaylistModal } from './AddToPlaylistModal';
 import { VodMetadataEditModal } from './VodMetadataEditModal';
 import { SeriesDownloadModal } from './SeriesDownloadModal';
-import { supportsCopyLinks, supportsDownloads, supportsMetadataEditing } from '../../utils/platform';
+import { isAndroid, supportsCastLinks, supportsCopyLinks, supportsDownloads, supportsMetadataEditing, supportsVodPlaylists } from '../../utils/platform';
 import { VodMediaInfoCard } from './VodMediaInfoCard';
+import { VodVersionsRow } from './VodVersionsRow';
+import { useVodVersions } from '../../hooks/useVodVersions';
 import { parseStreamMetadata } from '../../services/vod-media-info';
 import { useSourceNameMap } from '../../hooks/useChannels';
 import { useTranslation } from 'react-i18next';
@@ -52,9 +54,11 @@ export interface SeriesDetailProps {
   onCastClick?: (personId: number) => void;
   vodPlayerMode?: VodPlayerMode;
   onSelectVodPlayerMode?: (mode: VodPlayerMode) => void;
+  /** Opens another language copy of this series in place of this one. */
+  onOpenVersion?: (series: StoredSeries) => void;
 }
 
-export function SeriesDetail({ series: seriesProp, onClose, onPlayEpisode, apiKey, initialSeason, onCastClick, vodPlayerMode, onSelectVodPlayerMode }: SeriesDetailProps) {
+export function SeriesDetail({ series: seriesProp, onClose, onPlayEpisode, apiKey, initialSeason, onCastClick, vodPlayerMode, onSelectVodPlayerMode, onOpenVersion }: SeriesDetailProps) {
   useTranslation();
   const sourceNameMap = useSourceNameMap();
   // Read the latest series row from the DB so that enrichment written after
@@ -545,6 +549,22 @@ export function SeriesDetail({ series: seriesProp, onClose, onPlayEpisode, apiKe
     }));
   }, [effectiveTrailerUrl, series, backdropUrl, logoUrl, trailerPlayerMode]);
 
+  const versions = useVodVersions(seriesProp, 'series', Boolean(onOpenVersion));
+
+  // Trailer leads the row on a TV, with Favourite beside it.
+  const trailerButton = (hasTmdbKey || hasSourceTrailer || trailerLoading) && (
+    <TrailerSplitButton
+      loading={trailerLoading}
+      disabled={trailerLoading || (!effectiveTrailerUrl && !trailerLoading)}
+      trailerSource={trailerSource}
+      onSelectSource={setTrailerSource}
+      hasBothSources={hasBothTrailers}
+      playerMode={trailerPlayerMode}
+      onSelectMode={setTrailerPlayerMode}
+      onPlay={handlePlayTrailer}
+    />
+  );
+
   // Use clean title if available, otherwise fall back to name
   const displayTitle = series.title || series.name;
 
@@ -720,13 +740,17 @@ export function SeriesDetail({ series: seriesProp, onClose, onPlayEpisode, apiKe
                     if (!cleanName) return null;
                     return (
                       <span key={cleanName}>
-                        <button
-                          className="series-detail__cast-link-btn"
-                          onClick={() => handleCastNameClick(cleanName)}
-                          title={i18n.t('vod:viewName', { name: cleanName })}
-                        >
-                          {cleanName}
-                        </button>
+                        {supportsCastLinks ? (
+                          <button
+                            className="series-detail__cast-link-btn"
+                            onClick={() => handleCastNameClick(cleanName)}
+                            title={i18n.t('vod:viewName', { name: cleanName })}
+                          >
+                            {cleanName}
+                          </button>
+                        ) : (
+                          cleanName
+                        )}
                         {index < array.length - 1 && ', '}
                       </span>
                     );
@@ -742,6 +766,8 @@ export function SeriesDetail({ series: seriesProp, onClose, onPlayEpisode, apiKe
                 onSelectMode={onSelectVodPlayerMode}
               />
 
+              {isAndroid && trailerButton}
+
               <button
                 className={`series-detail__fav-btn ${isFav ? 'favorited' : ''}`}
                 onClick={handleToggleFavorite}
@@ -753,38 +779,38 @@ export function SeriesDetail({ series: seriesProp, onClose, onPlayEpisode, apiKe
                 {isFav ? i18n.t('vod:removeFavorite') : i18n.t('vod:addFavorite')}
               </button>
 
-              <button
-                className="series-detail__fav-btn"
-                onClick={() => {
-                  setPreselectedEpisode(null);
-                  setIsPlaylistModalOpen(true);
-                }}
-                title={i18n.t('vod:addToPlaylist')}
-              >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <line x1="8" y1="6" x2="21" y2="6" strokeLinecap="round" />
-                  <line x1="8" y1="12" x2="21" y2="12" strokeLinecap="round" />
-                  <line x1="8" y1="18" x2="21" y2="18" strokeLinecap="round" />
-                  <line x1="3" y1="6" x2="3.01" y2="6" strokeLinecap="round" />
-                  <line x1="3" y1="12" x2="3.01" y2="12" strokeLinecap="round" />
-                  <line x1="3" y1="18" x2="3.01" y2="18" strokeLinecap="round" />
-                </svg>
-                {i18n.t('vod:addToPlaylist')}
-              </button>
-
-              {(hasTmdbKey || hasSourceTrailer || trailerLoading) && (
-                <TrailerSplitButton
-                  loading={trailerLoading}
-                  disabled={trailerLoading || (!effectiveTrailerUrl && !trailerLoading)}
-                  trailerSource={trailerSource}
-                  onSelectSource={setTrailerSource}
-                  hasBothSources={hasBothTrailers}
-                  playerMode={trailerPlayerMode}
-                  onSelectMode={setTrailerPlayerMode}
-                  onPlay={handlePlayTrailer}
-                />
+              {supportsVodPlaylists && (
+                <button
+                  className="series-detail__fav-btn"
+                  onClick={() => {
+                    setPreselectedEpisode(null);
+                    setIsPlaylistModalOpen(true);
+                  }}
+                  title={i18n.t('vod:addToPlaylist')}
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <line x1="8" y1="6" x2="21" y2="6" strokeLinecap="round" />
+                    <line x1="8" y1="12" x2="21" y2="12" strokeLinecap="round" />
+                    <line x1="8" y1="18" x2="21" y2="18" strokeLinecap="round" />
+                    <line x1="3" y1="6" x2="3.01" y2="6" strokeLinecap="round" />
+                    <line x1="3" y1="12" x2="3.01" y2="12" strokeLinecap="round" />
+                    <line x1="3" y1="18" x2="3.01" y2="18" strokeLinecap="round" />
+                  </svg>
+                  {i18n.t('vod:addToPlaylist')}
+                </button>
               )}
+
+              {!isAndroid && trailerButton}
             </div>
+
+            {onOpenVersion && (
+              <VodVersionsRow
+                versions={versions}
+                currentId={seriesProp.series_id}
+                idOf={(s) => s.series_id}
+                onOpen={onOpenVersion}
+              />
+            )}
           </div>
         </div>
 
@@ -962,24 +988,26 @@ export function SeriesDetail({ series: seriesProp, onClose, onPlayEpisode, apiKe
                       </div>
 
                       {/* Add to Playlist button */}
-                      <button
-                        className="series-detail__episode-card-copy"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setPreselectedEpisode(episode);
-                          setIsPlaylistModalOpen(true);
-                        }}
-                        title={i18n.t('vod:addToPlaylist')}
-                      >
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                          <line x1="8" y1="6" x2="21" y2="6" strokeLinecap="round" />
-                          <line x1="8" y1="12" x2="21" y2="12" strokeLinecap="round" />
-                          <line x1="8" y1="18" x2="21" y2="18" strokeLinecap="round" />
-                          <line x1="3" y1="6" x2="3.01" y2="6" strokeLinecap="round" />
-                          <line x1="3" y1="12" x2="3.01" y2="12" strokeLinecap="round" />
-                          <line x1="3" y1="18" x2="3.01" y2="18" strokeLinecap="round" />
-                        </svg>
-                      </button>
+                      {supportsVodPlaylists && (
+                        <button
+                          className="series-detail__episode-card-copy"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setPreselectedEpisode(episode);
+                            setIsPlaylistModalOpen(true);
+                          }}
+                          title={i18n.t('vod:addToPlaylist')}
+                        >
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                            <line x1="8" y1="6" x2="21" y2="6" strokeLinecap="round" />
+                            <line x1="8" y1="12" x2="21" y2="12" strokeLinecap="round" />
+                            <line x1="8" y1="18" x2="21" y2="18" strokeLinecap="round" />
+                            <line x1="3" y1="6" x2="3.01" y2="6" strokeLinecap="round" />
+                            <line x1="3" y1="12" x2="3.01" y2="12" strokeLinecap="round" />
+                            <line x1="3" y1="18" x2="3.01" y2="18" strokeLinecap="round" />
+                          </svg>
+                        </button>
+                      )}
 
                       {/* Copy URL button */}
                       {supportsCopyLinks && episode.direct_url && (

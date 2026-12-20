@@ -11,6 +11,7 @@ import type { StoredMovie, StoredSeries } from '../../db';
 import { useVodMetadataOverridesStore, overrideKey, applyVodMetadataOverride } from '../../stores/vodMetadataOverridesStore';
 import { getTmdbImageUrl, TMDB_BACKDROP_SIZES } from '../../services/tmdb';
 import { cleanTitleForSearch } from '../../utils/cleanTitle';
+import { vodLanguageLabel, vodLanguageTag } from '../../utils/vodLanguage';
 import type { MediaCardProps } from './MediaCard';
 import './TvMediaCard.css';
 
@@ -47,10 +48,19 @@ export const TvMediaCard = memo(function TvMediaCard({
   const title = effItem.title || effItem.name;
   // "EN - Careless (2026) (GB)" reads as "Careless" on the tile.
   const shownTitle = cleanTitleForSearch(title) || title;
+  // Playlists often name episodes after the file ("DE - Succession (2018)
+  // S01E01"), which says nothing the S/E numbers don't.
+  const namedEpisode =
+    episodeTitle && !/S\d{1,2}\s*E\d{1,3}/i.test(episodeTitle) && !vodLanguageTag(episodeTitle)
+      ? episodeTitle
+      : undefined;
   const episode =
     type === 'series' && seasonNum !== undefined && episodeNum !== undefined
-      ? `S${seasonNum} E${episodeNum}${episodeTitle ? ` · ${episodeTitle}` : ''}`
+      ? `S${seasonNum} E${episodeNum}${namedEpisode ? ` · ${namedEpisode}` : ''}`
       : null;
+  // The playlist's copies of a title differ only by language: say which this is.
+  const language = vodLanguageLabel(item.name);
+  const subline = [episode, language].filter(Boolean).join(' · ');
 
   // The raw item goes back to the caller, as MediaCard does: details pages
   // apply metadata overrides themselves.
@@ -89,7 +99,7 @@ export const TvMediaCard = memo(function TvMediaCard({
       </div>
       <div className="tv-card__text">
         <div className="tv-card__title">{shownTitle}</div>
-        {episode && <div className="tv-card__episode">{episode}</div>}
+        {subline && <div className="tv-card__episode">{subline}</div>}
       </div>
       {progressPercent !== undefined && progressPercent > 0 && progressPercent < 100 && (
         <div className="tv-card__progress">

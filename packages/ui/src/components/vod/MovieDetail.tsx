@@ -15,7 +15,7 @@ import { getRpdbPosterUrl } from '../../services/rpdb';
 import type { StoredMovie } from '../../db';
 import { resolvePlayUrl } from '../../services/stream-resolver';
 import { useDownloadStore } from '../../stores/downloadStore';
-import { supportsCopyLinks, supportsDownloads, supportsMetadataEditing } from '../../utils/platform';
+import { isAndroid, supportsCastLinks, supportsCopyLinks, supportsDownloads, supportsMetadataEditing, supportsVodPlaylists } from '../../utils/platform';
 import { useVodFavoritesStore } from '../../stores/vodFavoritesStore';
 import { useActiveTmdbToken } from '../../hooks/useTmdbLists';
 import { useLazyVodTrailer, useTrailerPlayerMode, useTrailerSource } from '../../hooks/useLazyVodTrailer';
@@ -32,6 +32,8 @@ import {
   overrideKey,
   applyVodMetadataOverride,
 } from '../../stores/vodMetadataOverridesStore';
+import { VodVersionsRow } from './VodVersionsRow';
+import { useVodVersions } from '../../hooks/useVodVersions';
 import './MovieDetail.css';
 
 export interface MovieDetailProps {
@@ -42,9 +44,11 @@ export interface MovieDetailProps {
   onCastClick?: (personId: number) => void;
   vodPlayerMode?: VodPlayerMode;
   onSelectVodPlayerMode?: (mode: VodPlayerMode) => void;
+  /** Opens another language copy of this movie in place of this one. */
+  onOpenVersion?: (movie: StoredMovie) => void;
 }
 
-export function MovieDetail({ movie: movieProp, onClose, onPlay, apiKey, onCastClick, vodPlayerMode, onSelectVodPlayerMode }: MovieDetailProps) {
+export function MovieDetail({ movie: movieProp, onClose, onPlay, apiKey, onCastClick, vodPlayerMode, onSelectVodPlayerMode, onOpenVersion }: MovieDetailProps) {
   useTranslation();
   const sourceNameMap = useSourceNameMap();
 
@@ -138,6 +142,26 @@ export function MovieDetail({ movie: movieProp, onClose, onPlay, apiKey, onCastC
       },
     }));
   }, [effectiveTrailerUrl, movie, backdropUrl, logoUrl, trailerPlayerMode]);
+
+  const versions = useVodVersions(movieProp, 'movie', Boolean(onOpenVersion));
+
+  // Cast photos open the person's page; on a TV they are left out of the
+  // remote's path.
+  const CastMember = supportsCastLinks ? 'button' : 'div';
+
+  // Trailer follows Play on a TV, with Favourite beside it.
+  const trailerButton = (hasTmdbKey || hasSourceTrailer || trailerLoading) && (
+    <TrailerSplitButton
+      loading={trailerLoading}
+      disabled={trailerLoading || (!effectiveTrailerUrl && !trailerLoading)}
+      trailerSource={trailerSource}
+      onSelectSource={setTrailerSource}
+      hasBothSources={hasBothTrailers}
+      playerMode={trailerPlayerMode}
+      onSelectMode={setTrailerPlayerMode}
+      onPlay={handlePlayTrailer}
+    />
+  );
 
   // Load RPDB settings for poster
   const { apiKey: rpdbApiKey } = useRpdbSettings();
@@ -338,6 +362,8 @@ export function MovieDetail({ movie: movieProp, onClose, onPlay, apiKey, onCastC
                 }}
               />
 
+              {isAndroid && trailerButton}
+
               <button
                 className={`movie-detail__btn movie-detail__btn--secondary ${isFav ? 'favorited' : ''}`}
                 onClick={handleToggleFavorite}
@@ -349,21 +375,23 @@ export function MovieDetail({ movie: movieProp, onClose, onPlay, apiKey, onCastC
                 {isFav ? i18n.t('vod:removeFavorite') : i18n.t('vod:addFavorite')}
               </button>
 
-              <button
-                className="movie-detail__btn movie-detail__btn--secondary"
-                onClick={() => setIsPlaylistModalOpen(true)}
-                title={i18n.t('vod:addToPlaylist')}
-              >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <line x1="8" y1="6" x2="21" y2="6" strokeLinecap="round" />
-                  <line x1="8" y1="12" x2="21" y2="12" strokeLinecap="round" />
-                  <line x1="8" y1="18" x2="21" y2="18" strokeLinecap="round" />
-                  <line x1="3" y1="6" x2="3.01" y2="6" strokeLinecap="round" />
-                  <line x1="3" y1="12" x2="3.01" y2="12" strokeLinecap="round" />
-                  <line x1="3" y1="18" x2="3.01" y2="18" strokeLinecap="round" />
-                </svg>
-                {i18n.t('vod:addToPlaylist')}
-              </button>
+              {supportsVodPlaylists && (
+                <button
+                  className="movie-detail__btn movie-detail__btn--secondary"
+                  onClick={() => setIsPlaylistModalOpen(true)}
+                  title={i18n.t('vod:addToPlaylist')}
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <line x1="8" y1="6" x2="21" y2="6" strokeLinecap="round" />
+                    <line x1="8" y1="12" x2="21" y2="12" strokeLinecap="round" />
+                    <line x1="8" y1="18" x2="21" y2="18" strokeLinecap="round" />
+                    <line x1="3" y1="6" x2="3.01" y2="6" strokeLinecap="round" />
+                    <line x1="3" y1="12" x2="3.01" y2="12" strokeLinecap="round" />
+                    <line x1="3" y1="18" x2="3.01" y2="18" strokeLinecap="round" />
+                  </svg>
+                  {i18n.t('vod:addToPlaylist')}
+                </button>
+              )}
 
               {supportsDownloads && movie.direct_url && (
                 <button
@@ -397,19 +425,17 @@ export function MovieDetail({ movie: movieProp, onClose, onPlay, apiKey, onCastC
                 </button>
               )}
 
-              {(hasTmdbKey || hasSourceTrailer || trailerLoading) && (
-                <TrailerSplitButton
-                  loading={trailerLoading}
-                  disabled={trailerLoading || (!effectiveTrailerUrl && !trailerLoading)}
-                  trailerSource={trailerSource}
-                  onSelectSource={setTrailerSource}
-                  hasBothSources={hasBothTrailers}
-                  playerMode={trailerPlayerMode}
-                  onSelectMode={setTrailerPlayerMode}
-                  onPlay={handlePlayTrailer}
-                />
-              )}
+              {!isAndroid && trailerButton}
             </div>
+
+            {onOpenVersion && (
+              <VodVersionsRow
+                versions={versions}
+                currentId={String(movieProp.stream_id)}
+                idOf={(m) => String(m.stream_id)}
+                onOpen={onOpenVersion}
+              />
+            )}
           </div>
         </div>
 
@@ -419,7 +445,7 @@ export function MovieDetail({ movie: movieProp, onClose, onPlay, apiKey, onCastC
             <h2 className="movie-detail__section-title">{i18n.t('vod:cast')}</h2>
             <div className="movie-detail__cast-row">
               {cast.map((member, idx) => (
-                <button
+                <CastMember
                   key={`${member.name}-${idx}`}
                   className="movie-detail__cast-member"
                   onClick={() => {
@@ -446,7 +472,7 @@ export function MovieDetail({ movie: movieProp, onClose, onPlay, apiKey, onCastC
                   </div>
                   <span className="movie-detail__cast-name">{member.name}</span>
                   <span className="movie-detail__cast-character">{member.character}</span>
-                </button>
+                </CastMember>
               ))}
             </div>
           </div>

@@ -3245,6 +3245,21 @@
       "trendingSeries": "Series Trending",
       "trendingMovies": "Movies Trending"
     },
+    "languageTags": {
+      "exYu": "Ex-Yu",
+      "latino": "Latino",
+      "indian": "Indian",
+      "indianEnglish": "English (India)",
+      "southIndian": "South Indian",
+      "pakistani": "Pakistani",
+      "african": "African",
+      "scandinavian": "Scandinavian",
+      "netflix": "Netflix",
+      "disneyPlus": "Disney+",
+      "appleTvPlus": "Apple TV+"
+    },
+    "otherLanguages": "Languages",
+    "trailerOpenFailed": "Couldn't open the trailer in YouTube.",
     "newReleases": "New Releases",
     "featured": "Featured",
     "loadingContent": "Loading content...",

@@ -32,6 +32,9 @@ Feature gates are in `packages/ui/src/utils/platform.ts`.
 | Regions found in each playlist (Settings > Sources, recounted after a sync) | ✅ | ✅ | |
 | Favourite channels | ✅ star button | ✅ hold OK on a channel | Same feature, different control |
 | Movies and Series browsing and playback | ✅ | ✅ | The TV loads long lists a page at a time |
+| Language of each movie and series copy, and buttons to switch between the copies on its details page | ✅ | ✅ | The TV also writes the language under each card's title |
+| Trailers | ✅ in the player (mpv with yt-dlp) | ✅ in the YouTube app | The TV's player can't open YouTube pages |
+| Add to playlist (movie and episode queues) | ✅ | ❌ | A TV keeps to favourites |
 | Resume, watch history, episode autoplay | ✅ | ✅ | |
 | Subtitles and audio tracks | ✅ | ✅ | The TV has no subtitle delay |
 | Stremio and Nuvio | ✅ | ✅ | |

@@ -1263,7 +1263,9 @@ export function VodPage({ type, onPlay, onClose, vodPlayerMode, onSelectVodPlaye
       {/* Detail modal (non-local) */}
       {!selectedLocalGroup && selectedItem && type === 'movie' && (
         <MovieDetail
+          key={(selectedItem as StoredMovie).stream_id}
           movie={selectedItem as StoredMovie}
+          onOpenVersion={(movie) => setSelectedItem(movie)}
           onClose={handleCloseDetail}
           vodPlayerMode={vodPlayerMode}
           onSelectVodPlayerMode={onSelectVodPlayerMode}
@@ -1297,7 +1299,12 @@ export function VodPage({ type, onPlay, onClose, vodPlayerMode, onSelectVodPlaye
       )}
       {!selectedLocalGroup && selectedItem && type === 'series' && (
         <SeriesDetail
+          key={(selectedItem as StoredSeries).series_id}
           series={selectedItem as StoredSeries}
+          onOpenVersion={(series) => {
+            setSelectedSeason(undefined);
+            setSelectedItem(series);
+          }}
           onClose={handleCloseDetail}
           vodPlayerMode={vodPlayerMode}
           onSelectVodPlayerMode={onSelectVodPlayerMode}

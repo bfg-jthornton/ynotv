@@ -53,3 +53,12 @@ export const supportsDownloads = !isAndroid;
 export const supportsCopyLinks = !isAndroid;
 /** Editing a title's poster, name and details (a form for keyboard and mouse). */
 export const supportsMetadataEditing = !isAndroid;
+
+/**
+ * Playlists of movies and episodes (Add to playlist). A TV keeps to its
+ * favourites; the queue-building modal is for a desktop.
+ */
+export const supportsVodPlaylists = !isAndroid;
+
+/** Cast names open the person's page; a remote skips over them on a TV. */
+export const supportsCastLinks = !isAndroid;
